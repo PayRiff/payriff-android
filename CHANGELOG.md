@@ -1,3 +1,17 @@
+## [1.0.0-rc.9] - 2026-12-01
+
+No page after the bank step (CONTRACT revision 13, §16.8).
+
+### Fixed
+
+- After the bank step the 3-D Secure sheet shows only the loader until it closes, so the page the gateway callback
+  redirects to (the merchant's return page) is never shown. As soon as the main frame requests or loads Payriff's
+  gateway callback, also when the bank POSTs to it and Android reports it only in `shouldInterceptRequest`, the sheet
+  switches to the "Checking payment…" loader and polls the status; the WebView is not shown again. As under every
+  verifying loader, ✕ is disabled and swipe-down and back are ignored. The next main-frame navigation still ends the
+  flow, a final status still closes the sheet, and when polling ends without one the sheet closes with `Pending`, so it
+  never gets stuck. A callback in a subframe still only starts polling.
+
 ## [1.0.0-rc.8] - 2026-12-01
 
 The Google Pay button no longer waits for the order (CONTRACT revision 12, §20.3).

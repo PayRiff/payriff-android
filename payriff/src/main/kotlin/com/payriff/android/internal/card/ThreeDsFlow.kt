@@ -82,6 +82,9 @@ internal class ThreeDsFlow(
     private var pageShown = false
     private var errorShown = false
 
+    /** Whether the gateway callback switched the sheet to the verifying loader (CONTRACT §16.8, revision 13). */
+    private var callbackLoaderShown = false
+
     /** The hidden Method WebViews whose first page has not loaded yet, and what completes when none is left. */
     private var methodPagesPending = 0
     private var methodPagesLoaded: CompletableDeferred<Unit>? = null
@@ -136,10 +139,22 @@ internal class ThreeDsFlow(
         return nav
     }
 
-    /** The gateway callback was requested or loaded: start status polling in parallel (the page stays visible). */
+    /**
+     * The main frame requested or loaded the gateway callback (CONTRACT §16.8, revision 13): the sheet switches to the
+     * verifying loader at once, and status polling starts. The WebView is not shown again in this step, so the page the
+     * callback redirects to (the merchant's return page or Payriff's result page) never appears. As under every verifying
+     * loader (§9.1), the close button is disabled and the close requests are ignored. The next main-frame navigation
+     * still ends the flow, and polling closes the sheet with its result, `pending` when no status was final.
+     */
     fun onCallbackObserved() {
         if (phase != Phase.PAGE) return
         navigator.markCallback()
+        if (!callbackLoaderShown) {
+            callbackLoaderShown = true
+            ui.dismissCloseConfirmation()
+            ui.setCloseEnabled(false)
+            ui.showLoader(verifying = true)
+        }
         startPolling()
     }
 
@@ -164,9 +179,12 @@ internal class ThreeDsFlow(
         loaded.complete(Unit)
     }
 
-    /** Page content of the visible WebView is showing. */
+    /**
+     * Page content of the visible WebView is showing. After the gateway callback it stays under the loader, also while
+     * the callback seen on the network thread has not reached [onCallbackObserved] yet (CONTRACT §16.8, revision 13).
+     */
     fun onPageVisible() {
-        if (phase != Phase.PAGE || pageShown || errorShown) return
+        if (phase != Phase.PAGE || pageShown || errorShown || navigator.callbackSeen) return
         pageShown = true
         ui.showPage()
     }
@@ -203,11 +221,14 @@ internal class ThreeDsFlow(
 
     // endregion
 
-    /** ✕ or back: the confirmation dialog, then a single status check (CONTRACT §16.8). Ignored while verifying. */
+    /**
+     * ✕, swipe-down or back: the confirmation dialog, then a single status check (CONTRACT §16.8). Ignored under a
+     * verifying loader (§9.1), also the one after the gateway callback.
+     */
     fun onUserClose() {
-        if (isFinished || phase == Phase.VERIFYING) return
+        if (isFinished || phase == Phase.VERIFYING || callbackLoaderShown) return
         ui.confirmClose {
-            if (!isFinished && phase != Phase.VERIFYING) {
+            if (!isFinished && phase != Phase.VERIFYING && !callbackLoaderShown) {
                 PayriffLog.info { "The customer closed the 3DS sheet: checking the status once." }
                 checkOnce { CardResults.notFinal(orderId, it) }
             }
@@ -226,6 +247,7 @@ internal class ThreeDsFlow(
         reload = load
         pageShown = false
         errorShown = false
+        callbackLoaderShown = false
         ui.setCloseEnabled(true)
         ui.showLoader(verifying = false)
         load()

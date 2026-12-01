@@ -67,10 +67,12 @@ class ThreeDsFlowTest {
         assertEquals(ThreeDsNav.ALLOW, h.flow.onNavigation("https://acs.bank.example/otp", isMainFrame = true))
         assertTrue(h.transport.requests.isEmpty())
         assertEquals(ThreeDsNav.ALLOW_CALLBACK, h.flow.onNavigation(callback, isMainFrame = true))
+        // CONTRACT §16.8, revision 13: the callback switches the sheet to the verifying loader at once, with ✕ disabled,
+        // and status polling starts in parallel.
+        assertEquals("verifying", h.ui.events.last())
+        assertFalse(h.ui.closeButtonEnabled)
         runCurrent()
-        // Status polling starts in parallel once the callback is seen; the page stays visible.
         assertEquals(1, h.transport.requestsTo(statusPath).size)
-        assertTrue(h.ui.closeButtonEnabled)
         assertEquals(ThreeDsNav.FINISH, h.flow.onNavigation("https://merchant.example/return?status=success", isMainFrame = true))
         assertTrue("stop" in h.ui.events && "verifying" in h.ui.events)
         assertFalse(h.ui.closeButtonEnabled)
@@ -93,8 +95,81 @@ class ThreeDsFlowTest {
         h.flow.start(NextAction.Redirect("https://bank.example/frictionless"))
         assertEquals(listOf("https://bank.example/frictionless"), h.ui.redirects)
         h.flow.onCallbackObserved()
+        assertEquals("verifying", h.ui.events.last())
+        // The page the callback leads to stays under the loader until a final poll closes the sheet.
+        h.flow.onPageVisible()
         advanceUntilIdle()
         assertTrue(h.ui.result is PayriffResult.Declined)
+        assertEquals(1, h.ui.finishCount)
+        assertFalse("page" in h.ui.events)
+    }
+
+    @Test
+    fun aCallbackRequestSwitchesToTheLoaderAndStartsPolling() = runTest {
+        // CONTRACT §16.8, revision 13: the bank POSTs cres to the callback, which Android sees only in
+        // shouldInterceptRequest; it posts onCallbackObserved to the main thread.
+        val h = harness()
+        h.transport.on("GET", statusPath, http(200, ok(statusPayload("PENDING"))))
+        h.flow.start(challenge())
+        h.flow.onPageVisible()
+        assertEquals("page", h.ui.events.last())
+        h.flow.onCallbackObserved()
+        assertEquals("verifying", h.ui.events.last())
+        runCurrent()
+        assertEquals("polling starts", listOf(0L), h.transport.requestsTo(statusPath).map { it.time })
+        // Seen again (shouldOverrideUrlLoading or onPageStarted): still one loader and one polling loop.
+        assertEquals(ThreeDsNav.ALLOW_CALLBACK, h.flow.onNavigation(callback, isMainFrame = true))
+        runCurrent()
+        assertEquals(1, h.ui.events.count { it == "verifying" })
+        assertEquals(1, h.transport.requestsTo(statusPath).size)
+        assertNull(h.ui.result)
+    }
+
+    @Test
+    fun closeIsDisabledUnderTheCallbackLoaderAndAPollTimeoutClosesWithPending() = runTest {
+        val h = harness()
+        h.transport.on("GET", statusPath, http(200, ok(statusPayload("PENDING"))))
+        h.flow.start(challenge())
+        h.flow.onPageVisible()
+        assertTrue(h.ui.closeButtonEnabled)
+        // A close confirmation that is open when the callback comes is dismissed.
+        h.flow.onUserClose()
+        assertEquals("confirmClose", h.ui.events.last())
+        h.flow.onCallbackObserved()
+        assertNull(h.ui.pendingConfirmation)
+        assertFalse(h.ui.closeButtonEnabled)
+        // ✕, swipe-down and back are ignored under this loader (CONTRACT §9.1).
+        h.flow.onUserClose()
+        assertEquals(1, h.ui.events.count { it == "confirmClose" })
+        // No final status: polling ends after 120 s and closes the sheet with pending, so it never gets stuck.
+        advanceUntilIdle()
+        val result = h.ui.result as PayriffResult.Pending
+        assertEquals(PayriffPendingReason.NOT_FINAL, result.reason)
+        assertEquals(PayriffPaymentStatus.PENDING, result.payment.status)
+        assertEquals(1, h.ui.finishCount)
+        assertEquals((0..48).map { it * 2_500L }, h.transport.requestsTo(statusPath).map { it.time })
+    }
+
+    @Test
+    fun thePageTheCallbackRedirectsToIsNeverShownAndItsStartFinishes() = runTest {
+        val h = harness()
+        h.transport.on("GET", statusPath, http(200, ok(statusPayload("PENDING"))), http(200, ok(statusPayload("APPROVED"))))
+        h.flow.start(NextAction.Redirect("https://bank.example/frictionless"))
+        // The network thread marked the callback, and its onCallbackObserved has not run yet: nothing is shown.
+        h.flow.navigator.markCallback()
+        h.flow.onPageVisible()
+        assertFalse("page" in h.ui.events)
+        h.flow.onCallbackObserved()
+        assertEquals("verifying", h.ui.events.last())
+        // The merchant's return page commits under the loader; its start still ends the flow.
+        h.flow.onPageVisible()
+        assertEquals(ThreeDsNav.FINISH, h.flow.onNavigation("https://merchant.example/return?orderId=o1", isMainFrame = true))
+        assertTrue("stop" in h.ui.events)
+        assertFalse(h.ui.closeButtonEnabled)
+        advanceUntilIdle()
+        assertTrue(h.ui.result is PayriffResult.Success)
+        assertEquals(1, h.ui.finishCount)
+        assertFalse("the page is never shown after the callback", "page" in h.ui.events)
     }
 
     @Test
@@ -310,6 +385,10 @@ class ThreeDsFlowTest {
         h.transport.on("GET", statusPath, http(200, ok(statusPayload("PENDING"))), http(200, ok(statusPayload("APPROVED"))))
         h.flow.start(challenge())
         h.flow.onSubframeCallbackObserved()
+        // Polling only: no loader, and the page still shows.
+        assertFalse("verifying" in h.ui.events)
+        h.flow.onPageVisible()
+        assertEquals("page", h.ui.events.last())
         assertEquals(ThreeDsNav.ALLOW, h.flow.onNavigation("https://acs.bank.example/next", isMainFrame = true))
         advanceUntilIdle()
         assertTrue(h.ui.result is PayriffResult.Success)

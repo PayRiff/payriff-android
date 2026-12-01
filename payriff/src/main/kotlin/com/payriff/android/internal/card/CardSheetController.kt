@@ -45,7 +45,8 @@ import kotlinx.coroutines.CoroutineScope
  * challenge or redirect page and up to two hidden WebViews for the 3DS Method, under the native loader. Implements the
  * WebView side of [ThreeDsFlow]: the navigation policy runs in `shouldOverrideUrlLoading`, again when a main-frame page
  * starts (POST navigations and their redirects skip `shouldOverrideUrlLoading`), and a main-frame request to Payriff's
- * gateway callback is noticed in `shouldInterceptRequest`, which also sees POSTs.
+ * gateway callback is noticed in `shouldInterceptRequest`, which also sees POSTs. From the callback on, the sheet shows
+ * the verifying loader, never the page the callback redirects to (CONTRACT §16.8, revision 13).
  *
  * The WebViews' page and frame requests are recorded in [ThreeDsWebsiteData]; when the sheet goes away, [dispose]
  * removes their website data before it destroys the WebViews (CONTRACT §9.1a). The hidden 3DS Method WebViews report
