@@ -99,6 +99,9 @@ dependencies {
     // Raises the androidx.fragment 1.0.0 of play-services-wallet: older FragmentActivity versions refuse the Activity
     // Result API's request codes (lint InvalidFragmentVersionForActivityResult).
     implementation(libs.androidx.fragment)
+    // Device attestation (CONTRACT §21.4): Play Integrity's Standard API. Used only when Payriff's order asks for it;
+    // no Play Integrity type is part of the SDK's public API.
+    implementation(libs.play.integrity)
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

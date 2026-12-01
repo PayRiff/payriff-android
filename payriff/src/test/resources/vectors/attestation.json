@@ -1,0 +1,457 @@
+{
+  "description": "CONTRACT revision 14, §21: device attestation. binding: exact bytes for Play Integrity's requestHash and App Attest's clientData. orderField: when GET order asks for attestation. headers: the attestation headers on /pay. androidErrors / iosErrors: X-Integrity-Error values. payErrors: /pay answers. registration: the iOS key registration request.",
+  "timeLimitMs": 10000,
+  "timeLimit": "per HTTP attempt, from the start of that attempt's attestation step; GET order, card encryption and the wallet sheet before it do not count",
+  "binding": [
+    {
+      "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "orderId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "requestHash": "C3zmlZhZTOojnO8ECBseHJ6RXBD0TBTAedfyvGcXwhI",
+      "attestationClientDataHashBase64": "6oZqdX5MOLq/qBJ8vppAnT4fk6AP8UiP9zX8+Rev/9A=",
+      "clientData": "{\"challenge\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"orderId\":\"7c9e6679-7425-40de-944b-e07fc1f90ae7\"}",
+      "clientDataBase64": "eyJjaGFsbGVuZ2UiOiJBQUVDQXdRRkJnY0lDUW9MREEwT0R4QVJFaE1VRlJZWEdCa2FHeHdkSGg4Iiwib3JkZXJJZCI6IjdjOWU2Njc5LTc0MjUtNDBkZS05NDRiLWUwN2ZjMWY5MGFlNyJ9",
+      "clientDataHashBase64": "/ZLqzvJXdoGTMQN60+7KRT+9IbeFyME6Y32OQJaPNUQ="
+    },
+    {
+      "challenge": "3B2o1GMNDccBZrKBIhyEMVd_epdDmxrM_zKaauX9o70",
+      "orderId": "ORD12345",
+      "requestHash": "W2NQF6BFLVsLAUKiRWSE7fS9BiXhbMpua1A0k_hazU0",
+      "attestationClientDataHashBase64": "t7DkyYtP5NgLqUobo5p/Gkz70r9sBoakx8m1aZyf4qg=",
+      "clientData": "{\"challenge\":\"3B2o1GMNDccBZrKBIhyEMVd_epdDmxrM_zKaauX9o70\",\"orderId\":\"ORD12345\"}",
+      "clientDataBase64": "eyJjaGFsbGVuZ2UiOiIzQjJvMUdNTkRjY0JacktCSWh5RU1WZF9lcGREbXhyTV96S2FhdVg5bzcwIiwib3JkZXJJZCI6Ik9SRDEyMzQ1In0=",
+      "clientDataHashBase64": "AopQYdZKNjXuasllIU7UQSHMMXZvs6/6m42RwyYggmA="
+    },
+    {
+      "challenge": "__________________________________________8",
+      "orderId": "a",
+      "requestHash": "FycPOH0N_BAmdXP-k6eLAVqwhEMZdFYb1-fv5of0KRY",
+      "attestationClientDataHashBase64": "Il9+dTKd1FqjVJddc5hzGTCTk686TGczvBNgGk8bh5Y=",
+      "clientData": "{\"challenge\":\"__________________________________________8\",\"orderId\":\"a\"}",
+      "clientDataBase64": "eyJjaGFsbGVuZ2UiOiJfX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX184Iiwib3JkZXJJZCI6ImEifQ==",
+      "clientDataHashBase64": "g0mJpVyjSTeTIkywkLD6bM9ZnfYiVymqLeLZcKe2GnU="
+    }
+  ],
+  "orderField": [
+    {
+      "name": "absent",
+      "payload": {},
+      "attest": false
+    },
+    {
+      "name": "null",
+      "payload": {
+        "mobileAttestation": null
+      },
+      "attest": false
+    },
+    {
+      "name": "not an object",
+      "payload": {
+        "mobileAttestation": "enforce"
+      },
+      "attest": false
+    },
+    {
+      "name": "empty object",
+      "payload": {
+        "mobileAttestation": {}
+      },
+      "attest": false
+    },
+    {
+      "name": "mode off",
+      "payload": {
+        "mobileAttestation": {
+          "mode": "off",
+          "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+        }
+      },
+      "attest": false
+    },
+    {
+      "name": "mode OFF, any case",
+      "payload": {
+        "mobileAttestation": {
+          "mode": "OFF",
+          "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+        }
+      },
+      "attest": false
+    },
+    {
+      "name": "monitor",
+      "payload": {
+        "mobileAttestation": {
+          "mode": "monitor",
+          "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+          "androidCloudProjectNumber": "123456789012"
+        }
+      },
+      "attest": true,
+      "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "androidCloudProjectNumber": 123456789012
+    },
+    {
+      "name": "enforce",
+      "payload": {
+        "mobileAttestation": {
+          "mode": "enforce",
+          "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+          "androidCloudProjectNumber": "123456789012"
+        }
+      },
+      "attest": true,
+      "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "androidCloudProjectNumber": 123456789012
+    },
+    {
+      "name": "unknown mode attests",
+      "payload": {
+        "mobileAttestation": {
+          "mode": "strict",
+          "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+        }
+      },
+      "attest": true,
+      "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "androidCloudProjectNumber": null
+    },
+    {
+      "name": "no mode attests",
+      "payload": {
+        "mobileAttestation": {
+          "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+        }
+      },
+      "attest": true,
+      "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "androidCloudProjectNumber": null
+    },
+    {
+      "name": "blank challenge",
+      "payload": {
+        "mobileAttestation": {
+          "mode": "enforce",
+          "challenge": "  "
+        }
+      },
+      "attest": false
+    },
+    {
+      "name": "challenge not a string",
+      "payload": {
+        "mobileAttestation": {
+          "mode": "enforce",
+          "challenge": 42
+        }
+      },
+      "attest": false
+    },
+    {
+      "name": "project number as JSON number",
+      "payload": {
+        "mobileAttestation": {
+          "mode": "enforce",
+          "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+          "androidCloudProjectNumber": 123456789012
+        }
+      },
+      "attest": true,
+      "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "androidCloudProjectNumber": 123456789012
+    },
+    {
+      "name": "project number as a JSON float counts as missing",
+      "payload": {
+        "mobileAttestation": {
+          "mode": "enforce",
+          "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+          "androidCloudProjectNumber": 123456789012.0
+        }
+      },
+      "attest": true,
+      "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "androidCloudProjectNumber": null
+    },
+    {
+      "name": "project number not digits",
+      "payload": {
+        "mobileAttestation": {
+          "mode": "enforce",
+          "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+          "androidCloudProjectNumber": "12ab"
+        }
+      },
+      "attest": true,
+      "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "androidCloudProjectNumber": null
+    },
+    {
+      "name": "project number zero",
+      "payload": {
+        "mobileAttestation": {
+          "mode": "enforce",
+          "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+          "androidCloudProjectNumber": "0"
+        }
+      },
+      "attest": true,
+      "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "androidCloudProjectNumber": null
+    },
+    {
+      "name": "project number negative",
+      "payload": {
+        "mobileAttestation": {
+          "mode": "enforce",
+          "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+          "androidCloudProjectNumber": -5
+        }
+      },
+      "attest": true,
+      "challenge": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "androidCloudProjectNumber": null
+    }
+  ],
+  "headers": [
+    {
+      "name": "not requested: no attestation header at all",
+      "platform": "any",
+      "outcome": "notRequested",
+      "headers": {}
+    },
+    {
+      "name": "android token",
+      "platform": "android",
+      "outcome": {
+        "token": "eyJhbGciOi.TOKEN"
+      },
+      "headers": {
+        "X-Integrity-Platform": "android",
+        "X-Integrity-Token": "eyJhbGciOi.TOKEN"
+      }
+    },
+    {
+      "name": "android without Google Play",
+      "platform": "android",
+      "outcome": {
+        "error": "PLAY_SERVICES_UNAVAILABLE"
+      },
+      "headers": {
+        "X-Integrity-Platform": "android",
+        "X-Integrity-Error": "PLAY_SERVICES_UNAVAILABLE"
+      }
+    },
+    {
+      "name": "android timeout",
+      "platform": "android",
+      "outcome": {
+        "error": "PLAY_INTEGRITY_ERROR:TIMEOUT"
+      },
+      "headers": {
+        "X-Integrity-Platform": "android",
+        "X-Integrity-Error": "PLAY_INTEGRITY_ERROR:TIMEOUT"
+      }
+    },
+    {
+      "name": "ios assertion",
+      "platform": "ios",
+      "outcome": {
+        "keyId": "S2V5SWQ=",
+        "assertionBase64": "QVNTRVJUSU9O",
+        "clientDataBase64": "eyJjaGFsbGVuZ2UiOiJBQUVDQXdRRkJnY0lDUW9MREEwT0R4QVJFaE1VRlJZWEdCa2FHeHdkSGg4Iiwib3JkZXJJZCI6IjdjOWU2Njc5LTc0MjUtNDBkZS05NDRiLWUwN2ZjMWY5MGFlNyJ9"
+      },
+      "headers": {
+        "X-Integrity-Platform": "ios",
+        "X-App-Attest-Key-Id": "S2V5SWQ=",
+        "X-App-Attest-Assertion": "QVNTRVJUSU9O",
+        "X-App-Attest-Client-Data": "eyJjaGFsbGVuZ2UiOiJBQUVDQXdRRkJnY0lDUW9MREEwT0R4QVJFaE1VRlJZWEdCa2FHeHdkSGg4Iiwib3JkZXJJZCI6IjdjOWU2Njc5LTc0MjUtNDBkZS05NDRiLWUwN2ZjMWY5MGFlNyJ9"
+      }
+    },
+    {
+      "name": "ios simulator",
+      "platform": "ios",
+      "outcome": {
+        "error": "APP_ATTEST_UNSUPPORTED"
+      },
+      "headers": {
+        "X-Integrity-Platform": "ios",
+        "X-Integrity-Error": "APP_ATTEST_UNSUPPORTED"
+      }
+    }
+  ],
+  "androidErrors": [
+    {
+      "errorCode": "API_NOT_AVAILABLE",
+      "header": "PLAY_SERVICES_UNAVAILABLE"
+    },
+    {
+      "errorCode": "PLAY_STORE_NOT_FOUND",
+      "header": "PLAY_SERVICES_UNAVAILABLE"
+    },
+    {
+      "errorCode": "PLAY_SERVICES_NOT_FOUND",
+      "header": "PLAY_SERVICES_UNAVAILABLE"
+    },
+    {
+      "errorCode": "NETWORK_ERROR",
+      "header": "PLAY_INTEGRITY_ERROR:{code}"
+    },
+    {
+      "errorCode": "TOO_MANY_REQUESTS",
+      "header": "PLAY_INTEGRITY_ERROR:{code}"
+    },
+    {
+      "errorCode": "PLAY_SERVICES_VERSION_OUTDATED",
+      "header": "PLAY_INTEGRITY_ERROR:{code}"
+    },
+    {
+      "errorCode": "INTEGRITY_TOKEN_PROVIDER_INVALID",
+      "header": "PLAY_INTEGRITY_ERROR:{code}",
+      "note": "only after the one re-prepare and retry of §21.4 also failed"
+    },
+    {
+      "errorCode": "timeout",
+      "header": "PLAY_INTEGRITY_ERROR:TIMEOUT"
+    },
+    {
+      "errorCode": "no valid androidCloudProjectNumber",
+      "header": "PLAY_INTEGRITY_ERROR:NO_CLOUD_PROJECT"
+    },
+    {
+      "errorCode": "any other exception",
+      "header": "PLAY_INTEGRITY_ERROR:UNKNOWN"
+    }
+  ],
+  "iosErrors": [
+    {
+      "case": "DCAppAttestService.isSupported is false",
+      "header": "APP_ATTEST_UNSUPPORTED"
+    },
+    {
+      "case": "generateKey, attestKey or generateAssertion throws DCError",
+      "header": "APP_ATTEST_ERROR:{DCError.Code rawValue}"
+    },
+    {
+      "case": "key registration answered 403",
+      "header": "APP_ATTEST_ERROR:REGISTRATION_REJECTED"
+    },
+    {
+      "case": "key registration failed otherwise (other status, no response, bad envelope)",
+      "header": "APP_ATTEST_ERROR:REGISTRATION_FAILED"
+    },
+    {
+      "case": "the 10 s limit passed",
+      "header": "APP_ATTEST_ERROR:TIMEOUT"
+    },
+    {
+      "case": "any other error",
+      "header": "APP_ATTEST_ERROR:UNKNOWN"
+    }
+  ],
+  "payErrors": [
+    {
+      "name": "14030",
+      "status": 403,
+      "body": {
+        "code": "14030",
+        "message": "Device integrity check failed"
+      },
+      "android": {
+        "result": "failed",
+        "error": "DEVICE_COMPROMISED"
+      },
+      "ios": {
+        "result": "failed",
+        "error": "DEVICE_COMPROMISED"
+      }
+    },
+    {
+      "name": "14031 once",
+      "status": 403,
+      "body": {
+        "code": "14031",
+        "message": "App Attest key unknown"
+      },
+      "android": {
+        "result": "failed",
+        "error": "PAYMENT_FAILED"
+      },
+      "ios": {
+        "action": "delete the stored keyId, register a new key, retry /pay once with the same idempotency key and a fresh assertion"
+      }
+    },
+    {
+      "name": "14031 again after the retry",
+      "status": 403,
+      "body": {
+        "code": "14031",
+        "message": "App Attest key unknown"
+      },
+      "ios": {
+        "result": "failed",
+        "error": "DEVICE_COMPROMISED"
+      }
+    },
+    {
+      "name": "14032",
+      "status": 403,
+      "body": {
+        "code": "14032",
+        "message": "Device attestation required"
+      },
+      "android": {
+        "result": "failed",
+        "error": "PAYMENT_FAILED"
+      },
+      "ios": {
+        "result": "failed",
+        "error": "PAYMENT_FAILED"
+      },
+      "note": "§16.3 mapping, carries the server message; logs a warning"
+    },
+    {
+      "name": "other 403",
+      "status": 403,
+      "body": {
+        "code": "15000",
+        "message": "Something"
+      },
+      "android": {
+        "result": "failed",
+        "error": "PAYMENT_FAILED"
+      },
+      "ios": {
+        "result": "failed",
+        "error": "PAYMENT_FAILED"
+      }
+    }
+  ],
+  "registration": {
+    "method": "POST",
+    "path": "/api/v3/client/orders/{orderId}/app-attest-key",
+    "headers": [
+      "X-Public-Key",
+      "X-Client-Secret",
+      "X-Client-App-Id",
+      "Accept: application/json",
+      "Content-Type: application/json"
+    ],
+    "notSent": [
+      "x-secret-key",
+      "X-Idempotency-Key"
+    ],
+    "body": {
+      "keyId": "<keyId as DCAppAttestService returned it>",
+      "attestation": "<standard base64 of the attestation object>"
+    },
+    "success": "HTTP 2xx and code 00000: store keyId in the Keychain for this API host",
+    "keychain": {
+      "class": "kSecClassGenericPassword",
+      "service": "com.payriff.sdk.app-attest",
+      "account": "<API host, e.g. api.payriff.com>",
+      "accessible": "kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly",
+      "synchronizable": false
+    }
+  }
+}

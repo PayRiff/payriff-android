@@ -18,6 +18,9 @@ import com.payriff.android.internal.HttpLog
 import com.payriff.android.internal.HttpTransport
 import com.payriff.android.internal.PayriffLog
 import com.payriff.android.internal.Urls
+import com.payriff.android.internal.attestation.AttestationPayErrors
+import com.payriff.android.internal.attestation.AttestationRequest
+import com.payriff.android.internal.attestation.DeviceAttestation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -149,28 +152,38 @@ internal interface CardApi {
  * - Headers on every request: `X-Public-Key`, `X-Client-Secret`, `X-Client-App-Id` (omitted when unknown) and
  *   `Accept`. `/pay` adds `Content-Type`, `x-secret-key` (cards only, never for a wallet token) and
  *   `X-Idempotency-Key`. Never `Origin`, `X-Parent-Origin` or `Authorization`.
+ * - Device attestation (CONTRACT §21): when the latest `GET order` of the order asked for it ([DeviceAttestation]),
+ *   every `/pay` attempt, card or wallet, retries included, also carries `X-Integrity-Platform` with a fresh
+ *   `X-Integrity-Token` or an `X-Integrity-Error`. Without it, `/pay` is exactly as before.
  * - Timeouts: GET 15 s (`/three-ds` 60 s), POST 30 s.
  * - HTTP 429 is retried 3 times after 1 s, 2 s and 4 s; a `/pay` without any response is retried once after 1 s, and a
  *   `/three-ds` without any response or with an HTTP 5xx once after 1 s (CONTRACT §19.1).
- *   Retries resend the identical request: the same bytes (the same ciphertext or wallet token) and the same idempotency
- *   key.
+ *   Retries resend the same request: the same bytes (the same ciphertext or wallet token) and the same idempotency
+ *   key; only the attestation is new for each attempt.
+ * - `/pay` answers 403 `14030` with `DEVICE_COMPROMISED` (CONTRACT §21.6), before the §16.3 mapping.
  * - Nothing secret is logged: the method, the path ([Urls.redact], so a long order id is shortened) and the HTTP
  *   status, and in debuggable apps every request and response with its secrets redacted ([HttpLog], CONTRACT §11).
  */
 internal class CardApiClient(
     private val credentials: CardCredentials,
     private val transport: HttpTransport,
+    private val attestation: DeviceAttestation = DeviceAttestation.shared(),
 ) : CardApi {
 
     override suspend fun order(orderId: String): PayriffClientOrder {
         val payload = call("GET", orderPath(orderId), null, null)
-        return parseOrder(payload, orderId.trim())
+        val id = orderId.trim()
+        val order = parseOrder(payload, id)
+        // CONTRACT §21.2: the latest read decides whether the next /pay attests. It never fails the read.
+        attestation.orderRead(credentials.host, id, AttestationRequest.of(payload))
+        return order
     }
 
     override suspend fun pay(orderId: String, card: EncryptedCard, idempotencyKey: String): NextAction {
         val body = payBody(card)
         try {
-            val payload = call("POST", orderPath(orderId) + "/pay", body, PayHeaders(card.wrappedKey, idempotencyKey))
+            val headers = PayHeaders(card.wrappedKey, idempotencyKey, attestationOf(orderId))
+            val payload = call("POST", orderPath(orderId) + "/pay", body, headers)
             return NextAction.parse(payload)
         } finally {
             body.fill(0)
@@ -180,11 +193,26 @@ internal class CardApiClient(
     override suspend fun payWithWallet(orderId: String, method: String, token: String, idempotencyKey: String): NextAction {
         val body = walletPayBody(method, token)
         try {
-            val payload = call("POST", orderPath(orderId) + "/pay", body, PayHeaders(wrappedKey = null, idempotencyKey = idempotencyKey))
+            val headers = PayHeaders(wrappedKey = null, idempotencyKey = idempotencyKey, attestation = attestationOf(orderId))
+            val payload = call("POST", orderPath(orderId) + "/pay", body, headers)
             return NextAction.parse(payload)
         } finally {
             body.fill(0)
         }
+    }
+
+    /**
+     * CONTRACT §21: the attestation of every attempt of a `/pay` of [orderId], a fresh one each time; `null` when the
+     * order does not ask for it.
+     */
+    private fun attestationOf(orderId: String): (suspend () -> Map<String, String>)? {
+        val id = CardSetup.orderId(orderId)
+        val request = attestation.requestFor(credentials.host, id)
+        if (request == null) {
+            PayriffLog.info { "Device attestation: not requested" }
+            return null
+        }
+        return { attestation.headers(request, id) }
     }
 
     override suspend fun threeDs(orderId: String): NextAction {
@@ -197,8 +225,11 @@ internal class CardApiClient(
         return CardStatus(payload.opt("status") as? String, decimal(payload.opt("amount")), payload.opt("currency") as? String)
     }
 
-    /** The `/pay` headers: the card's `x-secret-key` ([wrappedKey], `null` for a wallet token) and the idempotency key. */
-    private class PayHeaders(val wrappedKey: String?, val idempotencyKey: String)
+    /**
+     * The `/pay` headers: the card's `x-secret-key` ([wrappedKey], `null` for a wallet token), the idempotency key, and
+     * the [attestation] headers of each attempt (`null` when the order does not ask for them).
+     */
+    private class PayHeaders(val wrappedKey: String?, val idempotencyKey: String, val attestation: (suspend () -> Map<String, String>)?)
 
     /** What a call retries once, after 1 s, besides HTTP 429. */
     private enum class Retry { NONE, NETWORK_ERROR, NETWORK_OR_SERVER_ERROR }
@@ -222,12 +253,13 @@ internal class CardApiClient(
             headers["X-Idempotency-Key"] = pay.idempotencyKey
         }
         val request = HttpRequest(method, credentials.host + path, headers, body, timeoutMillis.toInt())
-        val response = send(request, timeoutMillis, retry)
+        val response = send(request, timeoutMillis, retry, pay?.attestation)
         val json = ApiParsing.parseObject(response.body)
         if (response.status in SUCCESS_RANGE && json != null && json.opt("code") == ApiParsing.SUCCESS_CODE) {
             return json.opt("payload") as? JSONObject ?: JSONObject()
         }
-        val error = CardApiErrors.map(response.status, json)
+        // CONTRACT §21.6: Payriff's attestation answers to /pay come before the §16.3 mapping.
+        val error = (if (pay != null) AttestationPayErrors.map(response.status, json) else null) ?: CardApiErrors.map(response.status, json)
         PayriffLog.warning { "$method ${loggedPath(request)} failed: ${error.code} (HTTP ${response.status}, code ${error.payriffCode})" }
         throw error
     }
@@ -238,11 +270,16 @@ internal class CardApiClient(
      */
     private fun loggedPath(request: HttpRequest): String = Urls.redact(request.url).removePrefix(credentials.host)
 
-    private suspend fun send(request: HttpRequest, timeoutMillis: Long, retry: Retry): HttpResponse {
+    /**
+     * Sends [base] with its retries. [attest] gives every attempt its own attestation headers, added to [base]'s
+     * (CONTRACT §21.1: a fresh token each time, because Google decodes a token only once).
+     */
+    private suspend fun send(base: HttpRequest, timeoutMillis: Long, retry: Retry, attest: (suspend () -> Map<String, String>)?): HttpResponse {
         var rateLimitRetries = 0
         var retried = false
-        val path = loggedPath(request)
+        val path = loggedPath(base)
         while (true) {
+            val request = if (attest == null) base else HttpRequest(base.method, base.url, base.headers + attest(), base.body, base.timeoutMillis)
             PayriffLog.debug { "${request.method} $path" }
             HttpLog.logRequest(request)
             val response = try {

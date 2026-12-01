@@ -231,6 +231,18 @@ internal object Base64Codec {
         return String(CharArray(bytes.size) { bytes[it].toInt().toChar() })
     }
 
+    /** Base64url without padding (RFC 4648 §5): `-` and `_` in place of `+` and `/`, and no `=`. */
+    fun encodeUrlNoPadding(data: ByteArray): String = buildString {
+        for (byte in encodeToBytes(data)) {
+            when (val c = byte.toInt().toChar()) {
+                '+' -> append('-')
+                '/' -> append('_')
+                '=' -> Unit
+                else -> append(c)
+            }
+        }
+    }
+
     fun encodeToBytes(data: ByteArray): ByteArray {
         val out = ByteArray((data.size + 2) / 3 * 4)
         var o = 0

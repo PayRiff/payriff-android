@@ -9,6 +9,7 @@ import com.payriff.android.internal.PaymentGuard
 import com.payriff.android.internal.PayriffLog
 import com.payriff.android.internal.SDK_VERSION
 import com.payriff.android.internal.UrlConnectionTransport
+import com.payriff.android.internal.attestation.DeviceAttestation
 import com.payriff.android.internal.card.CardApiClient
 import com.payriff.android.internal.card.CardKeys
 import com.payriff.android.internal.card.CardSetup
@@ -140,9 +141,13 @@ public object Payriff {
         return DeviceIntegrityGuard.isCompromised(context)
     }
 
-    /** Records the host app ([HostApp]). Called by the start-up provider and by every card payment. */
+    /**
+     * Records the host app ([HostApp]) and the application context of device attestation ([DeviceAttestation]). Called
+     * by the start-up provider and by every card payment.
+     */
     internal fun onContextAvailable(context: Context) {
         HostApp.update(context)
+        DeviceAttestation.onContextAvailable(context)
     }
 
     /** The HTTP transport of every API call: the test transport in JVM tests, otherwise `HttpURLConnection`. */

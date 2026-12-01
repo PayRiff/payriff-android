@@ -11,8 +11,9 @@ import java.io.File
  * fails here, so a new spec revision cannot be synced in silently.
  *
  * The card vectors (`card_*.json`, CONTRACT §16, §19) and `corner_smoothing.json` (§18.2) are asserted by the `card`
- * test package, `strings_override.json` (§18.6) by this package, and the Android sections of `wallet.json`
- * (CONTRACT §17, §20) by the `wallet` test package. Revision 5 archived the
+ * test package, `strings_override.json` (§18.6) by this package, the Android sections of `wallet.json`
+ * (CONTRACT §17, §20) by the `wallet` test package, and the Android sections of `attestation.json` (CONTRACT §21) by the
+ * `attestation` test package. Revision 5 archived the
  * hosted-flow vectors (`api.json`, `navigation.json`, `payment_url_order_id.json`, `amount.json`); they are no longer
  * synced, and this test fails if one comes back.
  */
@@ -122,6 +123,20 @@ class VectorCoverageTest {
                 "viewPlacement" to "WalletViewVectorsTest.viewPlacementPartsAndGaps",
                 "viewWalletHeight" to "WalletViewVectorsTest.viewWalletHeightFollowsPayUnlessTheStyleSetsOne",
                 "viewReveal" to "WalletViewVectorsTest.viewRevealShowsTheButtonWithoutWaitingForTheOrder",
+            ),
+            "attestation.json" to mapOf(
+                "description" to "-",
+                "timeLimitMs" to "AttestationVectorsTest.timeLimitIsTheVectors / androidErrorsMapToTheVectorsReasons (timeout)",
+                // Revision 14: the same limit in words.
+                "timeLimit" to "- (documentation)",
+                "binding" to "AttestationVectorsTest.requestHashIsTheVectors (Android's requestHash; clientData and its hashes are iOS's)",
+                "orderField" to "AttestationVectorsTest.orderFieldDecidesAttestation",
+                "headers" to "AttestationVectorsTest.payHeadersAreTheVectors (the android and any rows)",
+                "androidErrors" to "AttestationVectorsTest.androidErrorsMapToTheVectorsReasons",
+                "payErrors" to "AttestationVectorsTest.payErrorsMapAsTheVectorSays (the android answers)",
+                // App Attest (CONTRACT §21.5): asserted by the iOS SDK.
+                "iosErrors" to "- (iOS)",
+                "registration" to "- (iOS)",
             ),
             "card_validation.json" to mapOf(
                 "description" to "-",

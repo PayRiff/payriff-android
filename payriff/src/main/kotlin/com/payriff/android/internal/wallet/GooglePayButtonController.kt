@@ -8,6 +8,7 @@ import com.payriff.android.PayriffPayment
 import com.payriff.android.PayriffPaymentStatus
 import com.payriff.android.PayriffResult
 import com.payriff.android.internal.PayriffLog
+import com.payriff.android.internal.attestation.AttestationPayErrors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -44,6 +45,13 @@ internal class GooglePayButtonState {
     var isFinished: Boolean = false
         private set
 
+    /**
+     * Payriff refused this device for the order (403 `14030`, CONTRACT §21.6): the button stays hidden until another
+     * order, also when a later local check passes.
+     */
+    var isRefusedByPayriff: Boolean = false
+        private set
+
     /** Whether the button shows: Google Pay is offered. Otherwise it has zero size. */
     val isShown: Boolean
         get() = offer != null
@@ -62,6 +70,7 @@ internal class GooglePayButtonState {
         needsOrder = true
         blockedBy = null
         isFinished = false
+        isRefusedByPayriff = false
     }
 
     fun loaded() {
@@ -99,7 +108,9 @@ internal class GooglePayButtonState {
 
     /**
      * Takes a payment's result. A status (other than the sheet closed without paying), a fatal error or
-     * `ORDER_NOT_PAYABLE` ends the order; any other failure lets the customer try again.
+     * `ORDER_NOT_PAYABLE` ends the order. Payriff's refusal of the device's attestation (403 `14030`, CONTRACT §21.6)
+     * hides the button for the order, as the integrity check does when it appears (CONTRACT §16.16, §17.10). Any other
+     * failure, `DEVICE_COMPROMISED` from the local check included, lets the customer try again.
      */
     fun paymentDidFinish(result: PayriffResult) {
         isPaying = false
@@ -108,6 +119,9 @@ internal class GooglePayButtonState {
             if (!(result is PayriffResult.Cancelled && result.reason == PayriffCancelReason.USER_CLOSED)) isFinished = true
         } else if (error.isFatal || error.code == PayriffErrorCode.ORDER_NOT_PAYABLE) {
             isFinished = true
+        } else if (AttestationPayErrors.isPayriffVerdict(error)) {
+            blocked(GooglePayAvailability.DEVICE_BLOCKED)
+            isRefusedByPayriff = true
         }
     }
 }
@@ -169,7 +183,7 @@ internal class GooglePayButtonController(
      */
     fun appear() {
         onScreen = true
-        val reason = unavailable() ?: GooglePayAvailability.DEVICE_BLOCKED.takeIf { deviceBlock() != null }
+        val reason = unavailable() ?: GooglePayAvailability.DEVICE_BLOCKED.takeIf { state.isRefusedByPayriff || deviceBlock() != null }
         if (reason != null) {
             block(reason)
             return
@@ -209,7 +223,9 @@ internal class GooglePayButtonController(
 
     /** A payment's result: also one that arrived after the activity was recreated during 3-D Secure. */
     fun finishPayment(result: PayriffResult) {
+        val blockedBefore = state.blockedBy
         state.paymentDidFinish(result)
+        state.blockedBy?.takeIf { it != blockedBefore }?.let { GooglePayAvailability.notOffered(it) }
         onStateChanged()
         deliver(result)
     }

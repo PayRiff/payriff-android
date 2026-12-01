@@ -33,13 +33,25 @@ internal object HttpLog {
     /** Headers whose values never reach the logs (compared in lower case). */
     private val SECRET_HEADERS = setOf("authorization", "x-client-secret", "x-secret-key")
 
+    /**
+     * The device-attestation proofs (CONTRACT §21.8), shown as [REDACTED] (compared in lower case). Android sends only
+     * the Play Integrity token; the App Attest headers are the iOS SDK's, listed so the rule is the same everywhere.
+     */
+    private val ATTESTATION_HEADERS = setOf("x-integrity-token", "x-app-attest-key-id", "x-app-attest-assertion", "x-app-attest-client-data")
+
+    private const val REDACTED = "<redacted>"
+
     private const val PUBLISHABLE_KEY_HEADER = "x-public-key"
 
-    /** JSON fields whose values never reach the logs, at any depth (compared in lower case). */
+    /**
+     * JSON fields whose values never reach the logs, at any depth (compared in lower case). `challenge` is the order's
+     * attestation challenge (CONTRACT §21.8); `keyId`, `attestation`, `assertion` and `clientData` are App Attest's, as
+     * in the other Payriff SDKs.
+     */
     private val SECRET_FIELDS = setOf(
-        "appkey", "app_key", "cardholder", "card_holder", "clientsecret", "client_secret", "creq", "cvc", "cvv",
-        "encryptedmessage", "expirymonth", "expiryyear", "password", "secretkey", "secret_key", "threedsmethoddata",
-        "threedssessiondata",
+        "appkey", "app_key", "assertion", "attestation", "cardholder", "card_holder", "challenge", "clientdata",
+        "clientsecret", "client_secret", "creq", "cvc", "cvv", "encryptedmessage", "expirymonth", "expiryyear", "keyid",
+        "password", "secretkey", "secret_key", "threedsmethoddata", "threedssessiondata",
     )
 
     /** Card-number fields: only the last four digits are logged (compared in lower case). */
@@ -122,7 +134,8 @@ internal object HttpLog {
 
     /**
      * [headers] sorted by name (ignoring case). `Authorization`, `X-Client-Secret` and `x-secret-key` show as
-     * `***(<length>)`, and `X-Public-Key` as `pr_pk_live_***(<length>)`.
+     * `***(<length>)`, `X-Public-Key` as `pr_pk_live_***(<length>)`, and the attestation proofs (`X-Integrity-Token`
+     * and App Attest's headers) as `<redacted>`.
      */
     fun redactHeaders(headers: Map<String, String>): Map<String, String> {
         val shown = LinkedHashMap<String, String>()
@@ -131,6 +144,7 @@ internal object HttpLog {
             val lower = name.lowercase(Locale.ROOT)
             shown[name] = when {
                 lower in SECRET_HEADERS -> secret(value.length)
+                lower in ATTESTATION_HEADERS -> REDACTED
                 lower == PUBLISHABLE_KEY_HEADER && value.startsWith(CardKeys.PUBLISHABLE_PREFIX) ->
                     "${CardKeys.PUBLISHABLE_PREFIX}***(${value.length})"
                 lower == PUBLISHABLE_KEY_HEADER -> secret(value.length)

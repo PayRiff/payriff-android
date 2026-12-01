@@ -1,3 +1,36 @@
+## [1.1.0] - 2026-12-01
+
+Device attestation with Google Play Integrity (CONTRACT revision 14, §21). Nothing changes until Payriff's backend asks
+for it, and there is no new API: no code to write.
+
+### Added
+
+- When Payriff's order asks for device attestation (its `mobileAttestation`, which the SDK reads itself; not exposed on
+  `PayriffClientOrder`), every `/pay`, card and Google Pay, carries a Play Integrity token (Standard API) bound to the
+  order: `X-Integrity-Platform: android` with `X-Integrity-Token`. Every attempt gets a fresh token, the 429 and network
+  retries included. When no token can be had, the request carries the reason in `X-Integrity-Error` instead, for
+  example `PLAY_SERVICES_UNAVAILABLE` on a device without Google Play or `PLAY_INTEGRITY_ERROR:TIMEOUT`, and Payriff's
+  backend decides. The SDK never refuses a payment itself because attestation failed, and waits at most 10 s per
+  attempt.
+- One token provider per process, prepared in the background when an order that asks for attestation is read, so Pay
+  waits less. A provider that Play Integrity reports as invalid is prepared again once.
+- New dependency `com.google.android.play:integrity` 1.6.0. Its `play:core-common` adds Google's
+  `PlayCoreDialogWrapperActivity` (not exported) to the merged manifest; no permission.
+- Without the order field the requests are exactly as in 1.0.0: no new header and no Play Integrity call.
+
+### Changed
+
+- When Payriff refuses the device's attestation (`/pay` answers HTTP 403 with code `14030`), the payment fails with
+  `DEVICE_COMPROMISED` ("Card payments are not available on this device."), not retryable and not fatal.
+  `PayriffPaymentView` then shows "Card payments aren't available on this device for security reasons" under Pay,
+  keeps Pay disabled and hides Google Pay for the rest of that order, and `PayriffGooglePayButton` hides for that order.
+  A payment that the local integrity check stops behaves as in 1.0.0.
+- Code `14032` ("attestation required") keeps the existing mapping, `PAYMENT_FAILED` with Payriff's message, and logs
+  the warning `Payriff requires device attestation for this payment (14032).`
+- Logging: `Device attestation: not requested`, `Device attestation: Play Integrity token ready` and
+  `Device attestation failed: <reason>`. The challenge, the request hash and the token are never logged. In the debug
+  HTTP lines `X-Integrity-Token` shows as `<redacted>` and the order's `challenge` as `***(<length>)`.
+
 ## [1.0.0] - 2026-12-01
 
 The first stable release, with the same behaviour as 1.0.0-rc.9. From here on the public API follows Semantic Versioning: 1.x releases add features and fixes, and only 2.0.0 may break your code.

@@ -8,6 +8,7 @@ import com.payriff.android.PayriffLanguage
 import com.payriff.android.PayriffPaymentMethod
 import com.payriff.android.PayriffPaymentViewStyle
 import com.payriff.android.PayriffResult
+import com.payriff.android.internal.attestation.AttestationPayErrors
 import com.payriff.android.internal.wallet.GooglePayAvailability
 import com.payriff.android.internal.wallet.GooglePayTransaction
 import kotlinx.coroutines.CancellationException
@@ -61,7 +62,10 @@ internal class PaymentViewState {
     var endedBy: PayriffError? = null
         private set
 
-    /** Set when the device failed the integrity check (CONTRACT §16.16): the error line shows it and Pay stays off. */
+    /**
+     * Set when the device failed the integrity check when the view appeared (CONTRACT §16.16), or Payriff refused the
+     * device's attestation at `/pay` (CONTRACT §21.6): the error line shows it, Pay stays off and Google Pay is hidden.
+     */
     var deviceBlock: PayriffError? = null
         private set
 
@@ -70,6 +74,12 @@ internal class PaymentViewState {
 
     /** Whether the device block was already reported through the result listener; it is reported once per order. */
     private var deviceBlockReported = false
+
+    /**
+     * Whether Payriff refused this device for the order (403 `14030`, CONTRACT §21.6). Unlike a local check, a later
+     * local check that passes cannot lift it; another order does.
+     */
+    private var refusedByPayriff = false
 
     /**
      * The order's Google Pay values (CONTRACT §17.3) once it is applied and can take Google Pay; `null` before, when it
@@ -180,6 +190,7 @@ internal class PaymentViewState {
         fatalReported = false
         deviceBlock = null
         deviceBlockReported = false
+        refusedByPayriff = false
         googlePayOffer = null
         isGooglePayReady = false
         isGooglePayDecided = false
@@ -211,9 +222,9 @@ internal class PaymentViewState {
         return PayriffResult.Failed(error)
     }
 
-    /** The device passed the integrity check: clears a block left from a previous check. */
+    /** The device passed the integrity check: clears a block left from a previous check, but not Payriff's refusal. */
     fun deviceDidPass() {
-        deviceBlock = null
+        if (!refusedByPayriff) deviceBlock = null
     }
 
     /** A load starts: its order and its Google Pay are not known yet. */
@@ -248,8 +259,10 @@ internal class PaymentViewState {
 
     /**
      * Takes a payment's result. A result with a status ends the payments of this view; a fatal error or
-     * `ORDER_NOT_PAYABLE` also ends the order and shows why. Any other failure (for example `PAYMENT_FAILED`) lets the
-     * customer try again.
+     * `ORDER_NOT_PAYABLE` also ends the order and shows why. Payriff's refusal of the device's attestation (403 `14030`,
+     * CONTRACT §21.6) blocks the view for the order as the integrity check does when the view appears (CONTRACT §16.16);
+     * the result was its one report. Any other failure (for example `PAYMENT_FAILED`, or `DEVICE_COMPROMISED` from the
+     * local check) lets the customer try again.
      */
     fun paymentDidFinish(result: PayriffResult) {
         isPaying = false
@@ -257,6 +270,11 @@ internal class PaymentViewState {
         val error = result.error ?: return
         if (error.isFatal || error.code == PayriffErrorCode.ORDER_NOT_PAYABLE) endedBy = error
         if (error.isFatal) fatalReported = true
+        if (AttestationPayErrors.isPayriffVerdict(error)) {
+            deviceBlock = error
+            deviceBlockReported = true
+            refusedByPayriff = true
+        }
     }
 
     /**

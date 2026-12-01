@@ -8,6 +8,7 @@ Accept Payriff card payments in Android apps. Your server creates the order with
 - Only the **publishable key** in the app: the secret key stays on your server
 - Card data is encrypted on the device (AES-256-GCM, key wrapped with RSA-OAEP SHA-256 and Payriff's pinned key) and leaves it only as ciphertext
 - Certificate pinning on every Client API call, and root/hooking detection that refuses card payments on a compromised device
+- Device attestation with Google Play Integrity when Payriff asks for it, checked by Payriff's server, with nothing to code
 - 3-D Secure in a native bottom sheet; survives rotation, theme changes and process death
 
 Documentation of the Payriff API: <https://docs.payriff.com>
@@ -27,6 +28,7 @@ Documentation of the Payriff API: <https://docs.payriff.com>
   - [Your own texts and right-to-left](#your-own-texts-and-right-to-left)
   - [Payment view events](#payment-view-events)
 - [Google Pay](#google-pay)
+- [Device attestation](#device-attestation)
 - [Build your own screen](#build-your-own-screen)
   - [The card form](#the-card-form)
   - [Customise the card form](#customise-the-card-form)
@@ -50,7 +52,7 @@ Documentation of the Payriff API: <https://docs.payriff.com>
 | Android | 7.0 (API 24) or newer, with Android System WebView or Chrome as the WebView provider (3-D Secure pages) |
 | Build | `compileSdk` 34 or newer, Android Gradle Plugin 8.0 or newer, Java 17 toolchain |
 | Kotlin | 1.9 or newer (the library is compiled for Kotlin API 2.0 and needs `kotlin-stdlib` 2.0.21) |
-| Dependencies | `androidx.activity` 1.9.3+, `androidx.core` 1.13.1+, `androidx.fragment` 1.3.6+, `kotlinx-coroutines-android` 1.9.0+, `com.google.android.gms:play-services-wallet` 19.5.0+ (Google Pay; resolved to your versions if newer) |
+| Dependencies | `androidx.activity` 1.9.3+, `androidx.core` 1.13.1+, `androidx.fragment` 1.3.6+, `kotlinx-coroutines-android` 1.9.0+, `com.google.android.gms:play-services-wallet` 19.5.0+ (Google Pay), `com.google.android.play:integrity` 1.6.0+ (device attestation); resolved to your versions if newer |
 | Payriff | A publishable key (`pr_pk_live_…`) for your application, and your package name allowed for it |
 
 ## Installation
@@ -71,13 +73,13 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.payriff:payriff-android:1.0.0")
+    implementation("com.payriff:payriff-android:1.1.0")
 }
 ```
 
 The coordinates stay the same when the SDK also goes to Maven Central; then the `maven(...)` line can go.
 
-The library manifest is merged into your app automatically. It adds the `INTERNET` permission, the 3-D Secure activity, a small start-up provider (see [Platform notes](#platform-notes)) and the Google Pay API's `com.google.android.gms.wallet.api.enabled` meta-data. Google Play services' own manifests, which come with `play-services-wallet`, add `ACCESS_NETWORK_STATE`, a query for the Google Maps app, OpenGL ES 2.0 as a required feature, the optional `org.apache.http.legacy` library and Google's `GoogleApiActivity` (not exported). No ProGuard/R8 rules are required.
+The library manifest is merged into your app automatically. It adds the `INTERNET` permission, the 3-D Secure activity, a small start-up provider (see [Platform notes](#platform-notes)) and the Google Pay API's `com.google.android.gms.wallet.api.enabled` meta-data. Google Play services' own manifests, which come with `play-services-wallet`, add `ACCESS_NETWORK_STATE`, a query for the Google Maps app, OpenGL ES 2.0 as a required feature, the optional `org.apache.http.legacy` library and Google's `GoogleApiActivity` (not exported); Play Integrity's `play:core-common` adds Google's `PlayCoreDialogWrapperActivity` (not exported). No ProGuard/R8 rules are required.
 
 ## How it works
 
@@ -442,6 +444,16 @@ It loads the order when it appears, shows nothing (zero size, `onAvailabilityCha
 
 **Errors and security.** `WALLET_FAILED` means that Google Pay reported an error (`Google Pay failed (status 10).`), returned no token or could not be shown. It is not retryable and not fatal: nothing was charged, and the order may still be paid by card. The device-integrity check also runs for Google Pay: when the button appears, on tap and right before the token is sent. The token and Google's `PaymentData` are never logged; in the HTTP details `encryptedMessage` shows as `***(<length>)`, and the `/pay` request carries no `x-secret-key`.
 
+## Device attestation
+
+When Payriff turns it on for your app, every payment proves to Payriff's server that it comes from your genuine app on a genuine Android device. The proof is a token signed by Google ([Play Integrity](https://developer.android.com/google/play/integrity), Standard API), which the device cannot forge. The root and hooking checks of [Platform notes](#platform-notes) stay as they are; the token adds Google's verdict.
+
+- **Nothing to code.** There is no API and no option. Payriff's order says when to attest, and the SDK reads it itself. Until Payriff turns attestation on for your app, nothing changes: the requests are exactly as in 1.0.0.
+- **What it does.** Every `/pay`, card and Google Pay, carries a fresh token bound to the order. Each attempt gets its own, including the retries, because Google decodes a token only once. The token provider is prepared in the background when the order is read, so Pay waits less.
+- **What you give Payriff:** your package name and the SHA-256 of your Play app signing key certificate (Play Console → App integrity → App signing key certificate).
+- **Devices without Google Play**, for example Huawei: the SDK sends the reason instead of a token, and Payriff decides for each merchant whether to accept them.
+- **Payments are never blocked on the device.** When no token comes within 10 s, or Play Integrity fails, the payment goes on with the reason, and Payriff's server decides. If Payriff refuses the device, the payment fails with `DEVICE_COMPROMISED` (not retryable, not fatal). `PayriffPaymentView` then shows "Card payments aren't available on this device for security reasons" and keeps Pay disabled for that order, and `PayriffGooglePayButton` hides.
+
 ## Build your own screen
 
 `PayriffPaymentView` is built from two public parts that you can use on a screen of your own: `PayriffCardForm` and `PayriffCardPaymentLauncher`. Show the order's amount with [`Payriff.retrieveOrder`](#order-details).
@@ -593,7 +605,7 @@ The result the SDK returns is for your app's UI only. It is worked out on the cu
 | `RATE_LIMITED` | HTTP 429, after 3 retries (1 s, 2 s, 4 s) | no | yes |
 | `UNEXPECTED_RESPONSE` | Payriff answered with a next step the SDK cannot run, and the status was not final | no | no |
 | `WALLET_FAILED` | Google Pay reported an error (the message names its status code), returned no payment token or could not be shown. Nothing was charged; the order may still be paid by card. | no | no |
-| `DEVICE_COMPROMISED` | The device looks rooted or tampered with, a hooking framework is loaded, or the check could not complete (see [Platform notes](#platform-notes)); the same order can be paid on another device | no | no |
+| `DEVICE_COMPROMISED` | The device looks rooted or tampered with, a hooking framework is loaded, or the check could not complete (see [Platform notes](#platform-notes)); or Payriff refused the device's attestation (HTTP 403, code `14030`, see [Device attestation](#device-attestation)). The same order can be paid on another device | no | no |
 | `NETWORK_ERROR` | No HTTP response: offline, DNS, TLS, timeout or a pinning failure (a `/pay` was already retried once, but a pinning failure is never retried) | yes | no |
 | `NOT_CONFIGURED` | `Payriff.configure` was never called | no | no |
 | `INVALID_CONFIG` | `publishableKey` is missing or not a publishable key | no | no |
@@ -633,6 +645,7 @@ In debuggable apps, each Client API call also logs its request and response as p
 Privacy rules:
 
 - Card data is never logged. Keys, client secrets, the encrypted card, the wrapped key and 3-D Secure form values appear as `***(<length>)`, the publishable key as `pr_pk_live_***(<length>)`, and card numbers in a response as their last 4 digits.
+- Device attestation adds only the lines `Device attestation: not requested`, `Device attestation: Play Integrity token ready` and `Device attestation failed: <reason>`, and a warning when Payriff answers that attestation is required (code `14032`). The order's challenge appears as `***(<length>)` and the `X-Integrity-Token` header as `<redacted>`; the token itself is never logged.
 - URLs never show their user info (`user:password@`), query or fragment. The path is kept only for Payriff's API hosts (`api.payriff.com`, `sb-api.payriff.com`, `api.gccpay.sa`), with every segment of 16 or more characters shortened to its first and last 4 characters (`/api/v3/client/orders/7c9e…0ae7/pay`). Any other host, such as a bank's 3-D Secure page, appears as `https://host[:port]` only, and a URL with any other scheme only as `<scheme>:…`, so a `tel:` number or a `mailto:` address never reaches the logs. The same rule applies to every line, the HTTP details and the URLs inside logged bodies included.
 - The SDK never reads the content of the bank's pages.
 
