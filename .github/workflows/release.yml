@@ -2,7 +2,8 @@ name: Release
 
 # A version tag (for example 1.0.0-rc.2) publishes com.payriff:payriff-android to Payriff's
 # Maven repository on GitHub Pages (the gh-pages branch, https://payriff.github.io/payriff-android/maven),
-# then creates the GitHub release. A version that is already there is never overwritten.
+# and, once the Maven Central secrets are set, to Maven Central; then it creates the GitHub release. A version that
+# is already published is never overwritten.
 on:
   push:
     tags: ['[0-9]+.[0-9]+.[0-9]+*']
@@ -43,6 +44,23 @@ jobs:
           git add maven
           git commit -m "Publish com.payriff:payriff-android:$GITHUB_REF_NAME"
           git push
+      - name: Publish to Maven Central
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ORG_GRADLE_PROJECT_mavenCentralUsername" ] || [ -z "$ORG_GRADLE_PROJECT_signingInMemoryKey" ]; then
+            echo "::notice::The Maven Central secrets are not set; $GITHUB_REF_NAME is only in Payriff's Maven repository."
+            exit 0
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://repo1.maven.org/maven2/com/payriff/payriff-android/$GITHUB_REF_NAME/payriff-android-$GITHUB_REF_NAME.pom")
+          if [ "$code" = 200 ]; then
+            echo "::notice::$GITHUB_REF_NAME is already on Maven Central; not overwriting it."
+            exit 0
+          fi
+          ./gradlew :payriff:publishAndReleaseToMavenCentral --no-configuration-cache
       - name: Release notes from the CHANGELOG
         run: awk '/^## /{n++} n==1' CHANGELOG.md | tail -n +2 > "$RUNNER_TEMP/notes.md"
       - name: GitHub release

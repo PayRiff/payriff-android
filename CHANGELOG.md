@@ -1,3 +1,16 @@
+## [1.0.0] - 2026-12-01
+
+The first stable release, with the same behaviour as 1.0.0-rc.9. From here on the public API follows Semantic Versioning: 1.x releases add features and fixes, and only 2.0.0 may break your code.
+
+- `PayriffPaymentView` for Views, Compose and Java, a ready-made payment screen, and the `PayriffCardForm` and
+  `PayriffCardPaymentLauncher` it is built on.
+- Google Pay in the payment view or as a standalone button.
+- The card is encrypted on the device; the app holds only the publishable key and the order's `clientSecret`.
+- 3-D Secure in a native bottom sheet that survives rotation, theme changes and process death, and a typed
+  `PayriffResult` read from Payriff.
+- Certificate pinning, and card payments refused on rooted or hooked devices.
+- Azerbaijani, English, Russian and Arabic (right to left), light and dark theme.
+
 ## [1.0.0-rc.9] - 2026-12-01
 
 No page after the bank step (CONTRACT revision 13, §16.8).

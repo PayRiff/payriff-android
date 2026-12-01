@@ -50,7 +50,7 @@ Documentation of the Payriff API: <https://docs.payriff.com>
 | Android | 7.0 (API 24) or newer, with Android System WebView or Chrome as the WebView provider (3-D Secure pages) |
 | Build | `compileSdk` 34 or newer, Android Gradle Plugin 8.0 or newer, Java 17 toolchain |
 | Kotlin | 1.9 or newer (the library is compiled for Kotlin API 2.0 and needs `kotlin-stdlib` 2.0.21) |
-| Dependencies | `androidx.activity` 1.9.3+, `androidx.core` 1.13.1+, `androidx.fragment` 1.3.6+, `kotlinx-coroutines-android` 1.9.0+, `com.google.android.gms:play-services-wallet` 19.5.0++ (Google Pay; resolved to your versions if newer) |
+| Dependencies | `androidx.activity` 1.9.3+, `androidx.core` 1.13.1+, `androidx.fragment` 1.3.6+, `kotlinx-coroutines-android` 1.9.0+, `com.google.android.gms:play-services-wallet` 19.5.0+ (Google Pay; resolved to your versions if newer) |
 | Payriff | A publishable key (`pr_pk_live_…`) for your application, and your package name allowed for it |
 
 ## Installation
@@ -71,12 +71,11 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.payriff:payriff-android:1.0.0-rc.9")
+    implementation("com.payriff:payriff-android:1.0.0")
 }
 ```
 
-`1.0.0-rc.9` is the release candidate of 1.0.0. The coordinates stay the same when the SDK also goes to Maven
-Central; then the `maven(...)` line can go.
+The coordinates stay the same when the SDK also goes to Maven Central; then the `maven(...)` line can go.
 
 The library manifest is merged into your app automatically. It adds the `INTERNET` permission, the 3-D Secure activity, a small start-up provider (see [Platform notes](#platform-notes)) and the Google Pay API's `com.google.android.gms.wallet.api.enabled` meta-data. Google Play services' own manifests, which come with `play-services-wallet`, add `ACCESS_NETWORK_STATE`, a query for the Google Maps app, OpenGL ES 2.0 as a required feature, the optional `org.apache.http.legacy` library and Google's `GoogleApiActivity` (not exported). No ProGuard/R8 rules are required.
 
