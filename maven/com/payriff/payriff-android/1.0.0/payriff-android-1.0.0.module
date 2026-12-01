@@ -1,0 +1,158 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.payriff",
+    "module": "payriff-android",
+    "version": "1.0.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.14"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.activity",
+          "module": "activity",
+          "version": {
+            "requires": "1.9.3"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.0.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "payriff-android-1.0.0.aar",
+          "url": "payriff-android-1.0.0.aar",
+          "size": 784513,
+          "sha512": "ab081b9f040f11998a4858908297f702a372e3a73a6253f390c75decfb71e951e943856e99208d400dd8f3f7b4245120e53621a19dd43b9802b4171c501445e0",
+          "sha256": "da6188bef4e45fbc843ff1661505a19c24905235e80ac5e9a34f273cf80964f6",
+          "sha1": "3734f942e82a1c99590f39e24b9b0f64791fcb7c",
+          "md5": "742d3bb24777ab70d8057088a574845b"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "androidx.core",
+          "module": "core-ktx",
+          "version": {
+            "requires": "1.13.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-android",
+          "version": {
+            "requires": "1.9.0"
+          }
+        },
+        {
+          "group": "com.google.android.gms",
+          "module": "play-services-wallet",
+          "version": {
+            "requires": "19.5.0"
+          }
+        },
+        {
+          "group": "androidx.fragment",
+          "module": "fragment",
+          "version": {
+            "requires": "1.3.6"
+          }
+        },
+        {
+          "group": "androidx.activity",
+          "module": "activity",
+          "version": {
+            "requires": "1.9.3"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.0.21"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "payriff-android-1.0.0.aar",
+          "url": "payriff-android-1.0.0.aar",
+          "size": 784513,
+          "sha512": "ab081b9f040f11998a4858908297f702a372e3a73a6253f390c75decfb71e951e943856e99208d400dd8f3f7b4245120e53621a19dd43b9802b4171c501445e0",
+          "sha256": "da6188bef4e45fbc843ff1661505a19c24905235e80ac5e9a34f273cf80964f6",
+          "sha1": "3734f942e82a1c99590f39e24b9b0f64791fcb7c",
+          "md5": "742d3bb24777ab70d8057088a574845b"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "payriff-android-1.0.0-sources.jar",
+          "url": "payriff-android-1.0.0-sources.jar",
+          "size": 206842,
+          "sha512": "bb41a3403cff42b8815f7011f7fb7572718b276ce70e3d38860780f4b637b9efcc0ad5c20781c39921f14e351e32a6f0ad43e61c4f3f57c02adb0242f929c29e",
+          "sha256": "05c357361f853f5c859c92c36f8a2d47b49412dc70ae512426e0a440b0cf7ed2",
+          "sha1": "8b8c7425a024894cc795754737b5ca7280d3be6a",
+          "md5": "50180e0e8eb2baa1742dac04d806fc01"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseJavaDocPublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "payriff-android-1.0.0-javadoc.jar",
+          "url": "payriff-android-1.0.0-javadoc.jar",
+          "size": 610351,
+          "sha512": "8b8771671f6a2f8457ffc201b6dd8352fbe8352285468521881a1a45d1a92593fb548c12535a5946e9e8ef6e5f3d62083c8827163c57c2652840ca97e2f3e1c2",
+          "sha256": "8a46335d06b8be0b437ddfc09f9e9d291aca8a02a555c202fd0f47c2d72d9704",
+          "sha1": "e5319a54f9d6a330d232c43b3a0786a349a2a25f",
+          "md5": "6acca35ea06ad051ceb72d6bc214e29b"
+        }
+      ]
+    }
+  ]
+}
