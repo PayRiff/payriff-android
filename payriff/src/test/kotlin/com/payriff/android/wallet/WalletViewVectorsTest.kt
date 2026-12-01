@@ -45,7 +45,8 @@ import kotlin.math.roundToInt
 /**
  * `wallet.json` → `viewPlacement`, `viewWalletHeight` and `viewReveal` (CONTRACT §20): the payment view's parts and gaps
  * in both wallet placements and the order of its children, the wallet button's height from Pay's, and when the view
- * applies a loaded order with its Google Pay decision, with a fake order read and a fake `isReadyToPay` in virtual time.
+ * shows, enables and hides the Google Pay button while the order is never held for the device (revision 12), with a fake
+ * order read and a fake `isReadyToPay` in virtual time.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WalletViewVectorsTest {
@@ -115,18 +116,21 @@ class WalletViewVectorsTest {
     }
 
     @Test
-    fun viewRevealAppliesTheOrderAndTheDecisionTogether() {
+    fun viewRevealShowsTheButtonWithoutWaitingForTheOrder() {
         val section = vectors.getJSONObject("viewReveal")
         assertEquals(section.getLong("waitMs"), GooglePayAvailability.WAIT_MS)
         val cases = section.getJSONArray("cases").objects()
-        assertEquals(8, cases.size)
+        assertEquals(9, cases.size)
         for (case in cases) reveal(case)
     }
 
-    /** A state change of the view: when, and whether the order and the Google Pay button show. */
-    private data class Change(val time: Long, val orderApplied: Boolean, val walletShown: Boolean)
+    /** What the view shows after a change of its state: the order, and the Google Pay button, and whether it can be tapped. */
+    private data class Look(val orderApplied: Boolean, val walletShown: Boolean, val walletEnabled: Boolean)
 
-    /** One `viewReveal` case: the order arrives [ORDER_MS] after the view appeared, the device answers as the case says. */
+    /**
+     * One `viewReveal` case: the order arrives [ORDER_MS] after the view appeared, and the device answers as the case
+     * says. Times are counted from the order's arrival, as in the vector.
+     */
     private fun reveal(case: JSONObject) = runTest {
         val name = case.getString("name")
         val expect = case.getJSONObject("expect")
@@ -139,10 +143,11 @@ class WalletViewVectorsTest {
         logs.lines.clear()
         // Passes CONTRACT §17.3 points 2 and 3 when the case says so; an APPROVED order does not.
         val order = order(status = if (case.getBoolean("orderOffered")) "CREATED" else "APPROVED")
+        fun now(): Long = currentTime - ORDER_MS
 
         var deviceAskedAt: Long? = null
-        val changes = mutableListOf<Change>()
-        val events = mutableListOf<String>()
+        val looks = mutableListOf<Pair<Long, Look>>()
+        val events = mutableListOf<Pair<String, Long>>()
         lateinit var view: PaymentViewController
         view = PaymentViewController(
             scope = this,
@@ -153,44 +158,54 @@ class WalletViewVectorsTest {
             },
             onStateChanged = {
                 val state = view.state
-                changes += Change(currentTime, state.order !== PaymentViewState.Order.Loading, state.isGooglePayShown)
-                events += "state"
+                val applied = state.order !== PaymentViewState.Order.Loading
+                looks += now() to Look(applied, state.isGooglePayShown, state.isGooglePayEnabled)
+                events += (if (applied) "applied" else "loading") to now()
             },
             deliver = {},
             startGooglePay = { scope ->
                 GooglePayViewDecision(scope, Payriff.config, canPresent = true, appName = "Example Shop") {
-                    deviceAskedAt = currentTime
+                    deviceAskedAt = now()
                     if (deviceAnswerMs == null) awaitCancellation()
                     delay(ORDER_MS + deviceAnswerMs)
                     checkNotNull(deviceAnswer)
-                }::decide
+                }
             },
-            onOrderLoaded = { events += "loaded" },
-            onLoadFailed = { events += "failed" },
+            onOrderLoaded = { events += "loaded" to now() },
+            onLoadFailed = { events += "failed" to now() },
         )
         view.setOrder("o1", CLIENT_SECRET)
         view.appear()
         advanceUntilIdle()
-        // Nothing changes later: a slow answer is ignored.
+        // Nothing changes later: an answer after waitMs is ignored.
+        val final = looks.last().second
         advanceTimeBy(10_000)
         advanceUntilIdle()
+        assertEquals(name, final, looks.last().second)
 
+        fun firstAt(test: (Look) -> Boolean): Long? = looks.firstOrNull { test(it.second) }?.first
+        fun expected(key: String): Long? = if (expect.isNull(key)) null else expect.getLong(key)
         if (expect.getBoolean("deviceCheckStarted")) {
-            assertEquals("$name: the device is asked when the view appears, before the order arrives", 0L, deviceAskedAt)
+            assertEquals("$name: the device is asked when the view appears, before the order", -ORDER_MS, deviceAskedAt)
         } else {
             assertNull("$name: no device check", deviceAskedAt)
         }
-        // The new order and its load at 0, then one change that applies the order with the decision.
-        val applied = changes.drop(2)
-        assertEquals(name, listOf(Change(0, false, false), Change(0, false, false)), changes.take(2))
-        assertEquals(
-            name,
-            listOf(Change(ORDER_MS + expect.getLong("appliedAfterMs"), orderApplied = true, walletShown = expect.getBoolean("walletShown"))),
-            applied,
-        )
-        assertEquals("$name: the callback comes right after the order is applied", listOf("state", "state", "state", if (loadFails) "failed" else "loaded"), events)
-        assertEquals(name, expect.getBoolean("walletShown"), view.state.isGooglePayShown)
-        assertTrue(name, view.state.isGooglePayDecided || loadFails)
+        assertEquals("$name: the order is never held", expected("orderAppliedAfterMs"), firstAt { it.orderApplied })
+        assertEquals("$name: shown", expected("walletShownAtMs"), firstAt { it.walletShown })
+        assertEquals("$name: enabled", expected("walletEnabledAtMs"), firstAt { it.walletEnabled })
+        val shown = looks.indexOfFirst { it.second.walletShown }
+        val hidden = if (shown < 0) -1 else looks.drop(shown).indexOfFirst { !it.second.walletShown }.let { if (it < 0) -1 else shown + it }
+        assertEquals("$name: hidden", expected("walletHiddenAtMs"), looks.getOrNull(hidden)?.first)
+        if (hidden >= 0) assertTrue("$name: shown again after it was hidden", looks.drop(hidden).none { it.second.walletShown })
+        // Disabled until the order is applied, and never shown later than waitMs after the order.
+        assertTrue(name, looks.none { (_, look) -> look.walletEnabled && !look.orderApplied })
+        assertTrue(name, looks.none { (time, look) -> look.walletShown && time > GooglePayAvailability.WAIT_MS })
+
+        // onOrderLoaded or onLoadFailed once, right after the change that applies the order.
+        val callback = events.indexOfFirst { it.first == "loaded" || it.first == "failed" }
+        assertEquals(name, (if (loadFails) "failed" else "loaded") to 0L, events[callback])
+        assertEquals(name, events.indexOfFirst { it.first == "applied" }, callback - 1)
+        assertEquals(name, 1, events.count { it.first == "loaded" || it.first == "failed" })
 
         // The availability line, once per order.
         val decisions = logs.lines.filter { "Google Pay offered" in it }.map { it.substringAfter("[DEBUG] ") }
@@ -198,6 +213,7 @@ class WalletViewVectorsTest {
         when {
             loadFails -> assertEquals(name, emptyList<String>(), decisions)
             tooSlow -> assertEquals(name, listOf("Google Pay offered: false (the device check did not answer in time)"), decisions)
+            expected("walletEnabledAtMs") != null -> assertEquals(name, listOf("Google Pay offered: true"), decisions)
             else -> assertEquals(name, 1, decisions.size)
         }
     }

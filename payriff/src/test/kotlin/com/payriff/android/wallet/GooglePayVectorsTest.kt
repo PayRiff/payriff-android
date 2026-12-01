@@ -248,7 +248,14 @@ class GooglePayVectorsTest {
             assertJsonEquals("$name button text", expect.getJSONArray("buttonAllowedPaymentMethods"), JSONArray(transaction.buttonAllowedPaymentMethods))
             // buttonAllowedPaymentMethods is the allowedPaymentMethods of paymentDataRequest.
             assertJsonEquals(name, expect.getJSONObject("paymentDataRequest").getJSONArray("allowedPaymentMethods"), JSONArray(transaction.buttonAllowedPaymentMethods))
+            // The payment view's button takes the isReadyToPayRequest's: the base CARD method, which needs no order (§20.3).
+            assertJsonEquals(
+                "$name payment view button",
+                expect.getJSONObject("isReadyToPayRequest").getJSONArray("allowedPaymentMethods"),
+                JSONArray(GooglePayRequests.cardAllowedPaymentMethods),
+            )
         }
+        assertFalse("no tokenization on the payment view's button", "tokenizationSpecification" in GooglePayRequests.cardAllowedPaymentMethods)
     }
 
     @Test
@@ -378,7 +385,7 @@ class GooglePayVectorsTest {
             density = 2.5f,
             fallbackHeight = 44f,
             fallbackCornerRadius = 16f,
-            transaction = transaction,
+            allowedPaymentMethods = transaction.buttonAllowedPaymentMethods,
         )
         assertEquals(ButtonConstants.ButtonType.BUY, options.buttonType)
         assertEquals(ButtonConstants.ButtonTheme.LIGHT, options.buttonTheme)

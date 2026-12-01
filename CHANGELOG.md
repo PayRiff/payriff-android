@@ -1,3 +1,20 @@
+## [1.0.0-rc.8] - 2026-12-01
+
+The Google Pay button no longer waits for the order (CONTRACT revision 12, §20.3).
+
+### Changed
+
+- The Google Pay button shows as soon as the device can pay, disabled until the order arrives, so it no longer appears
+  late; the order is no longer held for the device check. The `isReadyToPay` check still starts with the order read.
+  Its yes shows the button at once, in its place, without animation, at 50% and disabled (with `TOP`, the divider shows
+  with it). The order is shown as soon as it arrives: it enables the button, or hides the button and the divider when
+  Google Pay cannot take it or it did not load. A yes up to 1 s after the order still shows the button; a later answer
+  is ignored, logged as `Google Pay offered: false (the device check did not answer in time)`. `onOrderLoaded` and
+  `onLoadFailed` run when the order is shown.
+- The payment view's Google Pay button is initialised with the `isReadyToPayRequest`'s payment methods (the base `CARD`
+  method), so it never depends on the order and is never rebuilt when the order arrives. The payment still sends the
+  full `paymentDataRequest`; the standalone `PayriffGooglePayButton` is unchanged.
+
 ## [1.0.0-rc.7] - 2026-11-05
 
 Wallet placement, height and reveal (CONTRACT revision 11, §20). Without the new option the payment view is laid out as

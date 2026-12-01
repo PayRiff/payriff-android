@@ -14,11 +14,13 @@ import com.payriff.android.PayriffRegion
 import com.payriff.android.internal.PayriffLog
 import com.payriff.android.internal.card.CardFormStyles
 import com.payriff.android.internal.card.ClientApiHosts
+import com.payriff.android.internal.card.PaymentViewGooglePay
 import com.payriff.android.internal.card.PaymentViewPlan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -130,8 +132,15 @@ internal object GooglePayRequests {
         )
     }
 
+    /**
+     * The `allowedPaymentMethods` of [isReadyToPayRequest] as JSON text: the base `CARD` method, without tokenization.
+     * The payment view's button is initialised with it, so the button does not depend on the order and is never rebuilt
+     * when the order arrives (CONTRACT §20.3). Standalone buttons get [buttonAllowedPaymentMethods].
+     */
+    val cardAllowedPaymentMethods: String by lazy { cardMethods().toString() }
+
     /** `IsReadyToPayRequest`: one `CARD` method with the networks and auth methods, no tokenization. */
-    fun isReadyToPayRequest(): JSONObject = request().put("allowedPaymentMethods", JSONArray().put(cardMethod()))
+    fun isReadyToPayRequest(): JSONObject = request().put("allowedPaymentMethods", cardMethods())
 
     /** `PaymentDataRequest`: the `CARD` method with the gateway tokenization, `merchantInfo` and the final total. */
     fun paymentDataRequest(transaction: GooglePayTransaction): JSONObject {
@@ -164,6 +173,8 @@ internal object GooglePayRequests {
 
     private fun given(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }
 
+    private fun cardMethods(): JSONArray = JSONArray().put(cardMethod())
+
     private fun cardMethod(): JSONObject = JSONObject()
         .put("type", "CARD")
         .put(
@@ -189,8 +200,8 @@ internal object GooglePayAvailability {
     const val NO_GATEWAY_MERCHANT_ID = "no gatewayMerchantId"
 
     /**
-     * How long the payment view waits for the device check once the order arrived, in ms (CONTRACT §20.3,
-     * `wallet.json` → `viewReveal` → `waitMs`).
+     * How long after the order arrived the device check can still show the payment view's button, in ms (CONTRACT
+     * §20.3, `wallet.json` → `viewReveal` → `waitMs`).
      */
     const val WAIT_MS = 1_000L
 
@@ -213,33 +224,42 @@ internal object GooglePayAvailability {
     }
 
     /**
-     * Decides CONTRACT §17.3 for [order], in its order: [config] sets Google Pay and the button can be shown
-     * ([canPresent]: a `ComponentActivity` hosts it), the order allows it ([orderProblem]; the caller already checked the
-     * device when the view appeared), and the device can pay ([isReadyToPay] with the `isReadyToPayRequest`; an error is
-     * `false`). With [waitMs], an answer that takes longer counts as `false` (CONTRACT §20.3); without it, the answer is
-     * awaited. Logs the decision. Returns the payment's values when Google Pay is offered, otherwise `null`.
+     * Decides CONTRACT §17.3 for [order], in its order: [offer], then the device can pay ([isReadyToPay] with the
+     * `isReadyToPayRequest`; an error is `false`). Logs the decision. Returns the payment's values when Google Pay is
+     * offered, otherwise `null`.
      */
     suspend fun decide(
         config: PayriffConfig?,
         canPresent: Boolean,
         order: PayriffClientOrder,
         appName: String?,
-        waitMs: Long? = null,
         isReadyToPay: suspend (request: String) -> Boolean,
     ): GooglePayTransaction? {
+        val offer = offer(config, canPresent, order, appName) ?: return null
+        return deviceAnswered(offer, isReady(isReadyToPay, GooglePayRequests.isReadyToPayRequest().toString()))
+    }
+
+    /**
+     * CONTRACT §17.3 for [order] up to the device: [config] sets Google Pay and the button can be shown ([canPresent]: a
+     * `ComponentActivity` hosts it), and the order allows it ([orderProblem]; the caller already checked the device's
+     * integrity when the view appeared). Returns the payment's values when only the device check is left; otherwise logs
+     * why not and returns `null`.
+     */
+    fun offer(config: PayriffConfig?, canPresent: Boolean, order: PayriffClientOrder, appName: String?): GooglePayTransaction? {
         val googlePay = config?.googlePay ?: return notOffered(NOT_CONFIGURED)
         if (!canPresent) return notOffered(NO_HOST)
         orderProblem(order, googlePay)?.let { return notOffered(it) }
-        val transaction = GooglePayRequests.transaction(googlePay, order, config.region, appName) ?: return notOffered("the order has no Google Pay total")
-        val request = GooglePayRequests.isReadyToPayRequest().toString()
-        val ready = if (waitMs == null) {
-            isReady(isReadyToPay, request)
-        } else {
-            withTimeoutOrNull(waitMs) { isReady(isReadyToPay, request) } ?: return notOffered(DEVICE_CHECK_TOO_SLOW)
-        }
-        if (!ready) return notOffered("isReadyToPay is false")
-        PayriffLog.debug { "Google Pay offered: true" }
-        return transaction
+        return GooglePayRequests.transaction(googlePay, order, config.region, appName) ?: notOffered("the order has no Google Pay total")
+    }
+
+    /**
+     * The last step of CONTRACT §17.3 for [offer]: the device's answer [ready], `null` when it did not answer in time
+     * (§20.3). Logs the decision. Returns [offer] when the device can pay, otherwise `null`.
+     */
+    fun deviceAnswered(offer: GooglePayTransaction, ready: Boolean?): GooglePayTransaction? = when (ready) {
+        null -> notOffered(DEVICE_CHECK_TOO_SLOW)
+        false -> notOffered("isReadyToPay is false")
+        true -> offer.also { PayriffLog.debug { "Google Pay offered: true" } }
     }
 
     /** [isReadyToPay] with [request]; an error counts as `false`. */
@@ -264,12 +284,12 @@ internal object GooglePayAvailability {
 }
 
 /**
- * CONTRACT §17.3 for one load of [com.payriff.android.PayriffPaymentView]'s order, timed as §20.3 says. It is created
- * when the load starts: when [config] sets Google Pay and the view can show it ([canPresent]), the device check
+ * Google Pay for one load of [com.payriff.android.PayriffPaymentView]'s order, timed as CONTRACT §20.3 says. It is
+ * created when the load starts: when [config] sets Google Pay and the view can show it ([canPresent]), the device check
  * ([isReadyToPay] with the `isReadyToPayRequest`; an error is `false`) starts at once in [scope], alongside the order
- * read. [decide] then decides for the order that arrived: at once when the order cannot take Google Pay, else when the
- * device answers, at most [GooglePayAvailability.WAIT_MS] later. The caller cancels what this started in [scope] once
- * it has the decision, so a later answer is ignored.
+ * read. Its yes shows the button before the order; after the order it is awaited for at most
+ * [GooglePayAvailability.WAIT_MS]. The caller cancels what this started in [scope] when the load ends, so a later answer
+ * is ignored.
  */
 internal class GooglePayViewDecision(
     scope: CoroutineScope,
@@ -277,21 +297,26 @@ internal class GooglePayViewDecision(
     private val canPresent: Boolean,
     private val appName: String?,
     isReadyToPay: suspend (request: String) -> Boolean,
-) {
+) : PaymentViewGooglePay {
     /** The device's answer; it stays open while the check runs, and when there is none. */
     private val answer = CompletableDeferred<Boolean>()
 
     init {
         if (config?.googlePay != null && canPresent) {
             val request = GooglePayRequests.isReadyToPayRequest().toString()
-            // Undispatched: the check is asked before the caller reads the order.
+            // Undispatched: the device is asked before the caller reads the order.
             scope.launch(start = CoroutineStart.UNDISPATCHED) { answer.complete(GooglePayAvailability.isReady(isReadyToPay, request)) }
         }
     }
 
-    /** The decision for [order], which has just arrived ([GooglePayAvailability.decide]); it is logged. */
-    suspend fun decide(order: PayriffClientOrder): GooglePayTransaction? =
-        GooglePayAvailability.decide(config, canPresent, order, appName, waitMs = GooglePayAvailability.WAIT_MS) { answer.await() }
+    override suspend fun awaitDevice() {
+        if (!answer.await()) awaitCancellation()
+    }
+
+    override fun offer(order: PayriffClientOrder): GooglePayTransaction? = GooglePayAvailability.offer(config, canPresent, order, appName)
+
+    override suspend fun decide(offer: GooglePayTransaction): GooglePayTransaction? =
+        GooglePayAvailability.deviceAnswered(offer, withTimeoutOrNull(GooglePayAvailability.WAIT_MS) { answer.await() })
 }
 
 /** What the Google Pay sheet returned (CONTRACT §17.5 step 3). Nothing of Google's `PaymentData` is ever logged. */
@@ -397,7 +422,9 @@ internal object GooglePayButtonStyles {
 
     /**
      * The button's options for [style] on a light or dark ([night]) page at [density], with [fallbackHeight] and
-     * [fallbackCornerRadius] (dp) where the style has none, for [transaction].
+     * [fallbackCornerRadius] (dp) where the style has none, and [allowedPaymentMethods]: a transaction's
+     * [GooglePayTransaction.buttonAllowedPaymentMethods], or in the payment view
+     * [GooglePayRequests.cardAllowedPaymentMethods] (CONTRACT §20.3).
      */
     fun options(
         style: PayriffGooglePayButtonStyle,
@@ -405,13 +432,13 @@ internal object GooglePayButtonStyles {
         density: Float,
         fallbackHeight: Float,
         fallbackCornerRadius: Float,
-        transaction: GooglePayTransaction,
+        allowedPaymentMethods: String,
     ): GooglePayButtonOptions = GooglePayButtonOptions(
         buttonType = buttonType(style.type),
         buttonTheme = buttonTheme(style.theme, night),
         cornerRadiusPx = CardFormStyles.px(cornerRadiusDp(style, fallbackCornerRadius), density),
         heightPx = CardFormStyles.px(heightDp(style, fallbackHeight), density),
-        allowedPaymentMethods = transaction.buttonAllowedPaymentMethods,
+        allowedPaymentMethods = allowedPaymentMethods,
     )
 }
 

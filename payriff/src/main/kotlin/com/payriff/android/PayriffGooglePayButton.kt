@@ -243,7 +243,7 @@ public class PayriffGooglePayButton @JvmOverloads constructor(
                 density = resources.displayMetrics.density,
                 fallbackHeight = GooglePayButtonStyles.DEFAULT_HEIGHT_DP,
                 fallbackCornerRadius = GooglePayButtonStyles.DEFAULT_CORNER_RADIUS_DP,
-                transaction = offer,
+                allowedPaymentMethods = offer.buttonAllowedPaymentMethods,
             ),
         )
         button.isEnabled = state.isEnabled

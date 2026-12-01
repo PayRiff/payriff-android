@@ -118,10 +118,10 @@ class VectorCoverageTest {
                 // Revision 10.
                 "platformGuard" to "GooglePayVectorsTest.platformGuardAndroidRows (the android rows)",
                 "googlePayGateway" to "GooglePayVectorsTest.googlePayGatewayComesFromTheOrderThenTheConfig",
-                // Revision 11 (CONTRACT §20).
+                // Revisions 11 and 12 (CONTRACT §20).
                 "viewPlacement" to "WalletViewVectorsTest.viewPlacementPartsAndGaps",
                 "viewWalletHeight" to "WalletViewVectorsTest.viewWalletHeightFollowsPayUnlessTheStyleSetsOne",
-                "viewReveal" to "WalletViewVectorsTest.viewRevealAppliesTheOrderAndTheDecisionTogether",
+                "viewReveal" to "WalletViewVectorsTest.viewRevealShowsTheButtonWithoutWaitingForTheOrder",
             ),
             "card_validation.json" to mapOf(
                 "description" to "-",

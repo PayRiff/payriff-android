@@ -1691,11 +1691,11 @@
     ]
   },
   "viewReveal": {
-    "description": "CONTRACT §20.3 (revision 11). When the payment view applies a loaded order. Times are in ms. deviceAnswerMs is when the device check (canMakePayments / isReadyToPay) answers, counted from the moment the order arrived: negative = before it, null = never. orderOffered: the order passes §17.3 points 2 and 3; loadFails: the order read failed. expect.appliedAfterMs: when the order is applied (the Pay amount, the error line or view.notPayable, and onOrderLoaded / onLoadFailed), counted from the order's arrival; walletShown: whether the wallet button appears with it; it never appears later for this order. deviceCheckStarted: the device check started when the view appeared, before the order arrived. iOS native answers canMakePayments synchronously, so on iOS every offered case applies at 0.",
+    "description": "CONTRACT §20.3 (revision 12). When the payment view shows, enables and hides the wallet button. All times are in ms from the moment the order arrived; negative means before it, null means never. deviceAnswerMs is when the device check (canMakePayments / isReadyToPay) answers, and deviceAnswer is its answer. orderOffered: the order passes §17.3 points 2 and 3. loadFails: the order read failed. The device integrity check has passed in every case. expect.orderAppliedAfterMs is always 0: the order is never held for the device check. walletShownAtMs: when the button (and, with top, the divider) appears, disabled at 50% while the order is not applied. walletEnabledAtMs: when it becomes usable. walletHiddenAtMs: when the order removes it again. A button that is not shown within waitMs after the order never appears for this order. Native iOS answers canMakePayments synchronously when the view appears, so its answer is always before the order.",
     "waitMs": 1000,
     "cases": [
       {
-        "name": "the check answered before the order",
+        "name": "the check answered before the order: shown disabled, then enabled",
         "walletConfigured": true,
         "orderOffered": true,
         "loadFails": false,
@@ -1703,8 +1703,10 @@
         "deviceAnswer": true,
         "expect": {
           "deviceCheckStarted": true,
-          "appliedAfterMs": 0,
-          "walletShown": true
+          "orderAppliedAfterMs": 0,
+          "walletShownAtMs": -200,
+          "walletEnabledAtMs": 0,
+          "walletHiddenAtMs": null
         }
       },
       {
@@ -1716,8 +1718,10 @@
         "deviceAnswer": true,
         "expect": {
           "deviceCheckStarted": true,
-          "appliedAfterMs": 300,
-          "walletShown": true
+          "orderAppliedAfterMs": 0,
+          "walletShownAtMs": 300,
+          "walletEnabledAtMs": 300,
+          "walletHiddenAtMs": null
         }
       },
       {
@@ -1729,8 +1733,10 @@
         "deviceAnswer": false,
         "expect": {
           "deviceCheckStarted": true,
-          "appliedAfterMs": 100,
-          "walletShown": false
+          "orderAppliedAfterMs": 0,
+          "walletShownAtMs": null,
+          "walletEnabledAtMs": null,
+          "walletHiddenAtMs": null
         }
       },
       {
@@ -1742,8 +1748,10 @@
         "deviceAnswer": true,
         "expect": {
           "deviceCheckStarted": true,
-          "appliedAfterMs": 1000,
-          "walletShown": false
+          "orderAppliedAfterMs": 0,
+          "walletShownAtMs": null,
+          "walletEnabledAtMs": null,
+          "walletHiddenAtMs": null
         }
       },
       {
@@ -1755,12 +1763,29 @@
         "deviceAnswer": null,
         "expect": {
           "deviceCheckStarted": true,
-          "appliedAfterMs": 1000,
-          "walletShown": false
+          "orderAppliedAfterMs": 0,
+          "walletShownAtMs": null,
+          "walletEnabledAtMs": null,
+          "walletHiddenAtMs": null
         }
       },
       {
-        "name": "an order the wallet cannot pay is applied at once",
+        "name": "an order the wallet cannot pay hides the button",
+        "walletConfigured": true,
+        "orderOffered": false,
+        "loadFails": false,
+        "deviceAnswerMs": -200,
+        "deviceAnswer": true,
+        "expect": {
+          "deviceCheckStarted": true,
+          "orderAppliedAfterMs": 0,
+          "walletShownAtMs": -200,
+          "walletEnabledAtMs": null,
+          "walletHiddenAtMs": 0
+        }
+      },
+      {
+        "name": "an order the wallet cannot pay, check after it: never shown",
         "walletConfigured": true,
         "orderOffered": false,
         "loadFails": false,
@@ -1768,21 +1793,25 @@
         "deviceAnswer": true,
         "expect": {
           "deviceCheckStarted": true,
-          "appliedAfterMs": 0,
-          "walletShown": false
+          "orderAppliedAfterMs": 0,
+          "walletShownAtMs": null,
+          "walletEnabledAtMs": null,
+          "walletHiddenAtMs": null
         }
       },
       {
-        "name": "a failed order read is applied at once",
+        "name": "a failed order read hides the button",
         "walletConfigured": true,
         "orderOffered": false,
         "loadFails": true,
-        "deviceAnswerMs": 500,
+        "deviceAnswerMs": -200,
         "deviceAnswer": true,
         "expect": {
           "deviceCheckStarted": true,
-          "appliedAfterMs": 0,
-          "walletShown": false
+          "orderAppliedAfterMs": 0,
+          "walletShownAtMs": -200,
+          "walletEnabledAtMs": null,
+          "walletHiddenAtMs": 0
         }
       },
       {
@@ -1794,8 +1823,10 @@
         "deviceAnswer": null,
         "expect": {
           "deviceCheckStarted": false,
-          "appliedAfterMs": 0,
-          "walletShown": false
+          "orderAppliedAfterMs": 0,
+          "walletShownAtMs": null,
+          "walletEnabledAtMs": null,
+          "walletHiddenAtMs": null
         }
       }
     ]

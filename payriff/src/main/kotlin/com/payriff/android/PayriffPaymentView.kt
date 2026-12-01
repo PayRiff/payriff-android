@@ -32,6 +32,7 @@ import com.payriff.android.internal.card.PayButton
 import com.payriff.android.internal.card.PaymentViewAsset
 import com.payriff.android.internal.card.PaymentViewContent
 import com.payriff.android.internal.card.PaymentViewController
+import com.payriff.android.internal.card.PaymentViewGooglePay
 import com.payriff.android.internal.card.PaymentViewKeys
 import com.payriff.android.internal.card.PaymentViewPlan
 import com.payriff.android.internal.card.ResolvedStrings
@@ -44,7 +45,7 @@ import com.payriff.android.internal.wallet.GooglePayButtonView
 import com.payriff.android.internal.wallet.GooglePayEnvironment
 import com.payriff.android.internal.wallet.GooglePayLauncher
 import com.payriff.android.internal.wallet.GooglePayPayment
-import com.payriff.android.internal.wallet.GooglePayTransaction
+import com.payriff.android.internal.wallet.GooglePayRequests
 import com.payriff.android.internal.wallet.GooglePayViewDecision
 import com.payriff.android.internal.wallet.WalletDividerView
 import kotlinx.coroutines.CoroutineScope
@@ -92,9 +93,11 @@ import kotlin.math.roundToInt
  * form, then "Or pay by card" (or 12 dp below Pay, without the divider, with [PayriffPaymentViewStyle.walletPlacement]
  * [PayriffWalletPlacement.BELOW_PAY_BUTTON]) when Google Pay is offered: the order can take it (its status, amount,
  * currency and a gateway merchant id from the order or [PayriffGooglePayConfig.gatewayMerchantId]; not its
- * `paymentMethods`), the device is not compromised, and Google Pay is ready on it. The button appears together with the
- * loaded order, in its place and without animation: Google Pay's device check runs alongside the order read, and the
- * view waits for it at most a second after the order arrived; a slower check means no Google Pay for that order.
+ * `paymentMethods`), the device is not compromised, and Google Pay is ready on it. The button does not wait for the
+ * order: Google Pay's device check runs alongside the order read, and as soon as it says yes the button appears in its
+ * place, without animation, dimmed and disabled until the order arrives. The order is shown as soon as it arrives; it
+ * enables the button, or hides it when it cannot take Google Pay or did not load. A yes up to a second after the order
+ * still shows the button; a later one is ignored for that order.
  * Without Google Pay the layout is the card screen above. Without its own height the button is exactly as high as Pay,
  * at every text size. It runs Google Pay, then the same `/pay`, 3-D Secure and status steps as a card, and its result
  * goes to [onResultListener] like a card result. When the customer closes the Google Pay sheet nothing is reported: they
@@ -165,8 +168,8 @@ public class PayriffPaymentView @JvmOverloads constructor(
     /** Learns, on the main thread, that the view loaded its order (CONTRACT §18.5). */
     public fun interface OnOrderLoadedListener {
         /**
-         * Called after every successful load of the order, also when it cannot be paid by card, right after the view
-         * shows it, together with Google Pay when it is offered (CONTRACT §20.3).
+         * Called after every successful load of the order, also when it cannot be paid by card, when the view shows it:
+         * as soon as it arrives (CONTRACT §20.3).
          */
         public fun onOrderLoaded(order: PayriffClientOrder)
     }
@@ -504,7 +507,7 @@ public class PayriffPaymentView @JvmOverloads constructor(
         val error = state.errorMessage(texts)
         // Only a new message: setting the same text again would make TalkBack repeat it.
         if (error != null && errorLine.text.toString() != error) errorLine.text = error
-        val showsWallet = state.isGooglePayShown && showGooglePayButton(state.googlePayOffer)
+        val showsWallet = state.isGooglePayShown && showGooglePayButton()
         googlePayButton.isEnabled = state.isGooglePayEnabled
         val shown = PaymentViewPlan.content(style, showsError = error != null, showsWallet = showsWallet).associate { it.part to it.gapAboveDp }
         val parts = parts()
@@ -520,19 +523,20 @@ public class PayriffPaymentView @JvmOverloads constructor(
     }
 
     /**
-     * Google's button for [offer], in the style and theme of the view: the style's corner radius, else the Pay button's
-     * (CONTRACT §17.9). Its height comes from [content], which measures it at Pay's height unless the style sets one
-     * (CONTRACT §20.2). `false` when there is no offer or Google's button cannot be created.
+     * Google's button in the style and theme of the view: the style's corner radius, else the Pay button's (CONTRACT
+     * §17.9). It is initialised with the `isReadyToPayRequest`'s payment methods, so it does not depend on the order and
+     * is never rebuilt when the order arrives (CONTRACT §20.3); the payment still sends the order's full request. Its
+     * height comes from [content], which measures it at Pay's height unless the style sets one (CONTRACT §20.2). `false`
+     * when Google's button cannot be created.
      */
-    private fun showGooglePayButton(offer: GooglePayTransaction?): Boolean {
-        offer ?: return false
+    private fun showGooglePayButton(): Boolean {
         val options = GooglePayButtonStyles.options(
             style = style.googlePayButton,
             night = night,
             density = density(),
             fallbackHeight = style.buttonHeight,
             fallbackCornerRadius = style.buttonCornerRadius,
-            transaction = offer,
+            allowedPaymentMethods = GooglePayRequests.cardAllowedPaymentMethods,
         )
         return googlePayButton.configure(options)
     }
@@ -587,9 +591,9 @@ public class PayriffPaymentView @JvmOverloads constructor(
 
     /**
      * CONTRACT §17.3 and §20.3 for a load of the order that starts now, with this view's Google Pay launcher, if it has
-     * one: the device check starts in [scope] at once, alongside the order read. Returns the decision for the order.
+     * one: the device check starts in [scope] at once, alongside the order read.
      */
-    private fun googlePayDecision(scope: CoroutineScope): suspend (PayriffClientOrder) -> GooglePayTransaction? {
+    private fun googlePayDecision(scope: CoroutineScope): PaymentViewGooglePay {
         val current = googlePay
         return GooglePayViewDecision(
             scope = scope,
@@ -597,7 +601,7 @@ public class PayriffPaymentView @JvmOverloads constructor(
             canPresent = current != null,
             appName = HostApp.label(context),
             isReadyToPay = { request -> current != null && current.isReadyToPay(request) },
-        )::decide
+        )
     }
 
     /**

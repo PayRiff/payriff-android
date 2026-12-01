@@ -24,6 +24,7 @@ import com.payriff.android.internal.card.PaymentViewPlan
 import com.payriff.android.internal.card.ResolvedStrings
 import com.payriff.android.internal.wallet.GooglePayTransaction
 import com.payriff.android.testing.HostAppRule
+import com.payriff.android.testing.offeredGooglePay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -294,7 +295,7 @@ class DesignSystemOptionsTest {
             onStateChanged = {},
             deliver = { log += "result:" + it.javaClass.simpleName },
             deviceBlock = block,
-            startGooglePay = { { offer } },
+            startGooglePay = { offer?.let(::offeredGooglePay) },
             onPaymentStarted = { method ->
                 log += "started:$method"
                 onStarted(method)

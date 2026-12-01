@@ -22,6 +22,7 @@ import com.payriff.android.card.http
 import com.payriff.android.card.ok
 import com.payriff.android.internal.card.CardStrings
 import com.payriff.android.internal.card.PaymentViewController
+import com.payriff.android.internal.card.PaymentViewGooglePay
 import com.payriff.android.internal.card.PaymentViewKeys
 import com.payriff.android.internal.card.PaymentViewPlan
 import com.payriff.android.internal.card.PaymentViewPlan.Item
@@ -33,6 +34,7 @@ import com.payriff.android.internal.wallet.GooglePayTransaction
 import com.payriff.android.internal.wallet.GooglePayViewDecision
 import com.payriff.android.testing.HostAppRule
 import com.payriff.android.testing.LogCapture
+import com.payriff.android.testing.offeredGooglePay
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -54,9 +56,10 @@ import java.io.File
 import java.math.BigDecimal
 
 /**
- * CONTRACT §17.9–§17.10: the payment view's wallet row (the Google Pay button and the divider appear only when Google
- * Pay is offered; without it the §16.14 layout is unchanged), its states, the Google Pay decision once per order, and
- * the standalone button's availability and results. With the real `Payriff.retrieveOrder` over a fake Client API.
+ * CONTRACT §17.9–§17.10, §20.3: the payment view's wallet row (the Google Pay button and the divider appear only when
+ * Google Pay is offered; without it the §16.14 layout is unchanged), its states (shown disabled before the order, then
+ * enabled or hidden by it), the Google Pay decision once per order, and the standalone button's availability and
+ * results. With the real `Payriff.retrieveOrder` over a fake Client API.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GooglePayViewsTest {
@@ -156,14 +159,48 @@ class GooglePayViewsTest {
     private val offer = GooglePayTransaction("payriff", "BCR2DN4T", "10.50", "AZN", "AZ", "Test Merchant", null)
 
     @Test
-    fun theGooglePayButtonIsEnabledOnlyWhileNoPaymentRuns() {
+    fun theGooglePayButtonShowsBeforeTheOrderAndTheOrderEnablesOrHidesIt() {
+        // CONTRACT §20.3: a yes before the order shows the button, disabled; an order that can take Google Pay enables it.
         val state = PaymentViewState()
         assertFalse(state.isGooglePayShown)
-        state.orderDidLoad(order(methods = listOf("GOOGLE_PAY")))
-        assertFalse(state.isGooglePayDecided)
-        assertFalse("undecided: not shown", state.isGooglePayShown)
+        state.googlePayDeviceIsReady()
+        assertTrue(state.isGooglePayShown)
+        assertFalse("disabled until the order is applied", state.isGooglePayEnabled)
+        state.orderDidLoad(order(methods = listOf("GOOGLE_PAY")), offer)
+        assertTrue(state.isGooglePayShown && state.isGooglePayEnabled)
+        assertTrue("the device still has to confirm", state.needsGooglePayDecision)
         state.googlePayDidDecide(offer)
-        assertTrue(state.isGooglePayDecided)
+        assertTrue(state.isGooglePayDecided && !state.needsGooglePayDecision)
+        assertTrue(state.isGooglePayShown && state.isGooglePayEnabled)
+
+        // An order that cannot take Google Pay, or a failed read, hides it.
+        for (hide in listOf<PaymentViewState.() -> Unit>({ orderDidLoad(order(status = "APPROVED")) }, { orderDidFail(PayriffError(PayriffErrorCode.NETWORK_ERROR, "offline")) })) {
+            val hidden = PaymentViewState()
+            hidden.googlePayDeviceIsReady()
+            hidden.hide()
+            assertFalse(hidden.isGooglePayShown || hidden.isGooglePayEnabled)
+        }
+        // Without a yes the button never shows; a yes after the order shows it, enabled at once.
+        val late = PaymentViewState()
+        late.orderDidLoad(order(), offer)
+        assertFalse(late.isGooglePayShown)
+        late.googlePayDidDecide(offer)
+        assertTrue(late.isGooglePayShown && late.isGooglePayEnabled)
+        val no = PaymentViewState()
+        no.orderDidLoad(order(), offer)
+        no.googlePayDidDecide(null)
+        assertFalse(no.isGooglePayShown || no.needsGooglePayDecision)
+        assertNull(no.googlePayOffer)
+        // A new load forgets the answer of the last one.
+        late.orderLoading()
+        assertFalse(late.isGooglePayShown || late.isGooglePayReady || late.isGooglePayDecided)
+    }
+
+    @Test
+    fun theGooglePayButtonIsEnabledOnlyWhileNoPaymentRuns() {
+        val state = PaymentViewState()
+        state.orderDidLoad(order(methods = listOf("GOOGLE_PAY")), offer)
+        state.googlePayDidDecide(offer)
         assertTrue(state.isGooglePayShown && state.isGooglePayEnabled)
         // An order without CARD: Pay stays disabled with view.notPayable, the wallet button stays usable.
         state.isFormComplete = true
@@ -193,7 +230,7 @@ class GooglePayViewsTest {
 
         // A device block hides the button; another order forgets the decision.
         val blocked = PaymentViewState()
-        blocked.orderDidLoad(order())
+        blocked.orderDidLoad(order(), offer)
         blocked.googlePayDidDecide(offer)
         blocked.deviceDidBlock(PayriffError(PayriffErrorCode.DEVICE_COMPROMISED, "Card payments are not available on this device."))
         assertFalse(blocked.isGooglePayShown)
@@ -202,8 +239,8 @@ class GooglePayViewsTest {
         assertFalse(blocked.isGooglePayDecided)
     }
 
-    /** A payment view whose Google Pay decision for each load comes from [startGooglePay]. */
-    private class Harness(scope: CoroutineScope, startGooglePay: (CoroutineScope) -> (suspend (PayriffClientOrder) -> GooglePayTransaction?)) {
+    /** A payment view whose Google Pay for each load comes from [startGooglePay]. */
+    private class Harness(scope: CoroutineScope, startGooglePay: (CoroutineScope) -> PaymentViewGooglePay?) {
         val delivered = mutableListOf<PayriffResult>()
         val controller = PaymentViewController(
             scope = scope,
@@ -221,30 +258,27 @@ class GooglePayViewsTest {
     fun googlePayIsDecidedOncePerLoadedOrder() = runTest {
         val api = fakeApi()
         api.on("GET", orderPath, http(200, ok(googlePayOrder)))
-        val decided = mutableListOf<PayriffClientOrder>()
+        var asked = 0
         var ready = true
-        val view = Harness(this) {
-            { order ->
-                decided += order
-                GooglePayAvailability.decide(Payriff.config, canPresent = true, order = order, appName = "Example Shop") { ready }
-            }
+        val view = Harness(this) { scope ->
+            GooglePayViewDecision(scope, Payriff.config, canPresent = true, appName = "Example Shop") { asked++; ready }
         }
         view.controller.setOrder("o1", CLIENT_SECRET)
         view.controller.appear()
         advanceUntilIdle()
-        assertEquals("o1", decided.single().orderId)
+        assertEquals(1, asked)
         val offer = view.state.googlePayOffer!!
         assertEquals("10.50", offer.totalPrice)
         assertEquals("Test Merchant", offer.merchantName)
-        assertTrue(view.state.isGooglePayShown)
+        assertTrue(view.state.isGooglePayShown && view.state.isGooglePayEnabled)
         assertTrue(logs.lines.single { "Google Pay offered" in it }.endsWith("[DEBUG] Google Pay offered: true"))
 
-        // Appearing again neither loads nor decides again.
+        // Appearing again neither loads nor asks the device again.
         view.controller.disappear()
         view.controller.appear()
         advanceUntilIdle()
         assertEquals(1, api.requests.size)
-        assertEquals(1, decided.size)
+        assertEquals(1, asked)
 
         // Another order is decided again: isReadyToPay false is not offered, with the reason in the log.
         ready = false
@@ -257,28 +291,29 @@ class GooglePayViewsTest {
     }
 
     @Test
-    fun aDecisionInterruptedByLeavingTheWindowRunsAgainWithoutAnotherRead() = runTest {
+    fun aDeviceCheckInterruptedByLeavingTheWindowRunsAgainWithoutAnotherRead() = runTest {
         val api = fakeApi()
         api.on("GET", orderPath, http(200, ok(googlePayOrder), delayMillis = 300))
         val answers = mutableListOf<CompletableDeferred<Boolean>>()
         val view = Harness(this) { scope ->
             GooglePayViewDecision(scope, Payriff.config, canPresent = true, appName = null) {
                 CompletableDeferred<Boolean>().also { answers += it }.await()
-            }::decide
+            }
         }
         view.controller.setOrder("o1", CLIENT_SECRET)
         view.controller.appear()
         runCurrent()
         assertEquals("the device is asked when the load starts", 1, answers.size)
-        // The order arrived at 300 ms; the decision waits for the device, and nothing is applied meanwhile.
+        // The order arrived at 300 ms and is applied at once; the device has not answered, so the button is hidden.
         advanceTimeBy(800)
-        assertSame(PaymentViewState.Order.Loading, view.state.order)
+        assertTrue(view.state.order is PaymentViewState.Order.Payable)
+        assertFalse(view.state.isGooglePayShown)
         view.controller.disappear()
         advanceUntilIdle()
-        assertSame(PaymentViewState.Order.Loading, view.state.order)
-        assertFalse(view.state.isGooglePayDecided)
+        assertTrue(view.state.needsGooglePayDecision)
+        assertFalse(view.state.isGooglePayShown)
 
-        // Appearing again asks the device again, without another read, and waits at most a second from now.
+        // Appearing again asks the device again, without another read; its yes within a second shows the button.
         view.controller.appear()
         runCurrent()
         assertEquals(2, answers.size)
@@ -286,8 +321,7 @@ class GooglePayViewsTest {
         advanceTimeBy(500)
         answers.last().complete(true)
         runCurrent()
-        assertTrue(view.state.order is PaymentViewState.Order.Payable)
-        assertTrue("the order and Google Pay together", view.state.isGooglePayShown)
+        assertTrue(view.state.isGooglePayShown && view.state.isGooglePayEnabled)
         // The first check's answer is no longer awaited, and the decision is logged once.
         answers.first().complete(false)
         advanceUntilIdle()
@@ -298,7 +332,7 @@ class GooglePayViewsTest {
     @Test
     fun aCompromisedDeviceNeverDecidesGooglePay() = runTest {
         val api = fakeApi()
-        val decided = mutableListOf<PayriffClientOrder>()
+        var started = 0
         val delivered = mutableListOf<PayriffResult>()
         val controller = PaymentViewController(
             scope = this,
@@ -306,13 +340,13 @@ class GooglePayViewsTest {
             onStateChanged = {},
             deliver = { delivered += it },
             deviceBlock = { PayriffError(PayriffErrorCode.DEVICE_COMPROMISED, "Card payments are not available on this device.") },
-            startGooglePay = { { decided += it; null } },
+            startGooglePay = { started++; offeredGooglePay(offer) },
         )
         controller.setOrder("o1", CLIENT_SECRET)
         controller.appear()
         controller.appear()
         advanceUntilIdle()
-        assertTrue(api.requests.isEmpty() && decided.isEmpty())
+        assertTrue("no order read and no device check", api.requests.isEmpty() && started == 0)
         assertFalse(controller.state.isGooglePayShown)
         assertEquals("Google Pay offered: false (the device failed the integrity check)", logs.lines.single { "Google Pay offered" in it }.substringAfter("[DEBUG] "))
         assertEquals(PayriffErrorCode.DEVICE_COMPROMISED, (delivered.single() as PayriffResult.Failed).error.code)
@@ -322,7 +356,7 @@ class GooglePayViewsTest {
     fun aWalletResultGoesToTheListenerAndAClosedSheetReportsNothing() = runTest {
         val api = fakeApi()
         api.on("GET", orderPath, http(200, ok(googlePayOrder)))
-        val view = Harness(this) { { offer } }
+        val view = Harness(this) { offeredGooglePay(offer) }
         view.controller.setOrder("o1", CLIENT_SECRET)
         view.controller.appear()
         advanceUntilIdle()
@@ -348,7 +382,7 @@ class GooglePayViewsTest {
         view.controller.payWithGooglePay { _, _, _ -> throw AssertionError("the order is not paid twice") }
 
         // A payment that continues after a recreation makes the view busy until its result.
-        val resumed = Harness(this) { { offer } }
+        val resumed = Harness(this) { offeredGooglePay(offer) }
         resumed.controller.paymentResumed()
         assertTrue(resumed.state.isPaying)
         resumed.controller.paymentResumed()

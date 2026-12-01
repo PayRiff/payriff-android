@@ -18,8 +18,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The state of [com.payriff.android.PayriffPaymentView] and the rules that turn it into what the view shows (CONTRACT
- * §16.14, §17.9): the Pay button's title, whether it is enabled or busy, the error line under it, and the Google Pay
- * button above the form. Pure Kotlin, so the JVM unit tests check the rules.
+ * §16.14, §17.9, §20.3): the Pay button's title, whether it is enabled or busy, the error line under it, and whether
+ * the Google Pay button shows and can be tapped. Pure Kotlin, so the JVM unit tests check the rules.
  */
 internal class PaymentViewState {
 
@@ -71,14 +71,21 @@ internal class PaymentViewState {
     /** Whether the device block was already reported through the result listener; it is reported once per order. */
     private var deviceBlockReported = false
 
-    /** Google Pay for the loaded order (CONTRACT §17.3): its values when offered; `null` while undecided or not offered. */
+    /**
+     * The order's Google Pay values (CONTRACT §17.3) once it is applied and can take Google Pay; `null` before, when it
+     * cannot, and when the device cannot pay or did not answer in time.
+     */
     var googlePayOffer: GooglePayTransaction? = null
         private set
 
     /**
-     * Whether CONTRACT §17.3 was decided for the loaded order. The view applies the order and the decision together
-     * (§20.3), so the Google Pay button never shows later than the order.
+     * Whether the device check said that the device can pay, in time for this order (CONTRACT §20.3): before the order,
+     * or at most a second after it arrived.
      */
+    var isGooglePayReady: Boolean = false
+        private set
+
+    /** Whether Google Pay was decided for the applied order: offered, or not (the order, the device, or no answer in time). */
     var isGooglePayDecided: Boolean = false
         private set
 
@@ -99,16 +106,26 @@ internal class PaymentViewState {
     /** The Pay button's title for [style] with [texts] (CONTRACT §18.1): [PaymentViewPlan.payTitle]. */
     fun payTitle(texts: ResolvedStrings, style: PayriffPaymentViewStyle): String = PaymentViewPlan.payTitle(texts, loadedOrder, style)
 
-    /** Whether the Google Pay button shows above the form: Google Pay is offered and the device was not blocked. */
+    /**
+     * Whether the Google Pay button shows (CONTRACT §20.3): the device can pay and was not blocked, and the order is
+     * still loading or can take Google Pay. While the order loads the button is disabled.
+     */
     val isGooglePayShown: Boolean
-        get() = googlePayOffer != null && deviceBlock == null
+        get() = deviceBlock == null && isGooglePayReady && (order === Order.Loading || googlePayOffer != null)
 
     /**
-     * Whether the Google Pay button can be tapped: it shows, the order is not paid from this view yet and no payment
-     * runs, card or wallet. Otherwise it is dimmed to 50% (CONTRACT §17.9).
+     * Whether the Google Pay button can be tapped: it shows, the order is applied and can take Google Pay, it is not paid
+     * from this view yet and no payment runs, card or wallet. Otherwise it is dimmed to 50% (CONTRACT §17.9, §20.3).
      */
     val isGooglePayEnabled: Boolean
-        get() = isGooglePayShown && !isFinished && endedBy == null && !isPaying && !isFormProcessing
+        get() = isGooglePayShown && googlePayOffer != null && !isFinished && endedBy == null && !isPaying && !isFormProcessing
+
+    /**
+     * Whether the device still has to answer for the applied order, which can take Google Pay: its check was stopped
+     * when the view left its window (CONTRACT §20.3).
+     */
+    val needsGooglePayDecision: Boolean
+        get() = googlePayOffer != null && !isGooglePayDecided
 
     /**
      * Whether Pay can be tapped: the order is payable and not paid from this view yet, every field is valid and no
@@ -164,12 +181,22 @@ internal class PaymentViewState {
         deviceBlock = null
         deviceBlockReported = false
         googlePayOffer = null
+        isGooglePayReady = false
         isGooglePayDecided = false
     }
 
-    /** CONTRACT §17.3 was decided for the loaded order: [offer] when Google Pay is offered, else `null`. */
+    /** The device check said that the device can pay before the order arrived (CONTRACT §20.3): the button shows, disabled. */
+    fun googlePayDeviceIsReady() {
+        isGooglePayReady = true
+    }
+
+    /**
+     * Google Pay was decided for the applied order (CONTRACT §17.3, §20.3): [offer] when the device can pay in time, else
+     * `null`.
+     */
     fun googlePayDidDecide(offer: GooglePayTransaction?) {
         googlePayOffer = offer
+        isGooglePayReady = offer != null
         isGooglePayDecided = true
     }
 
@@ -189,13 +216,22 @@ internal class PaymentViewState {
         deviceBlock = null
     }
 
-    /** A load starts. */
+    /** A load starts: its order and its Google Pay are not known yet. */
     fun orderLoading() {
         order = Order.Loading
+        googlePayOffer = null
+        isGooglePayReady = false
+        isGooglePayDecided = false
     }
 
-    fun orderDidLoad(loaded: PayriffClientOrder) {
+    /**
+     * The order arrived and is applied at once (CONTRACT §20.3). [googlePayOffer] holds its Google Pay values when it can
+     * take Google Pay, and the device's answer decides next; `null` means that Google Pay is not offered.
+     */
+    fun orderDidLoad(loaded: PayriffClientOrder, googlePayOffer: GooglePayTransaction? = null) {
         order = if (loaded.isPayableByCard) Order.Payable(loaded) else Order.NotPayable(loaded)
+        this.googlePayOffer = googlePayOffer
+        isGooglePayDecided = googlePayOffer == null
     }
 
     /** Takes a failed load. Returns the result to report: a fatal error (CONTRACT §16.9), only the first time. */
@@ -236,25 +272,48 @@ internal class PaymentViewState {
 }
 
 /**
+ * Google Pay for one load of [com.payriff.android.PayriffPaymentView]'s order (CONTRACT §17.3, §20.3). It is created when
+ * the load starts, so the device check runs alongside the order read:
+ * [com.payriff.android.internal.wallet.GooglePayViewDecision], or a fake in the JVM unit tests.
+ */
+internal interface PaymentViewGooglePay {
+
+    /** Returns once the device check says that the device can pay; while it has not answered, or when it says no, never. */
+    suspend fun awaitDevice()
+
+    /**
+     * CONTRACT §17.3 for the [order] that has just arrived, up to the device: its Google Pay values when only the device
+     * is left to decide, else `null`, with the availability line.
+     */
+    fun offer(order: PayriffClientOrder): GooglePayTransaction?
+
+    /**
+     * The device's answer for the order's [offer] (CONTRACT §17.3 point 4), awaited for at most
+     * [com.payriff.android.internal.wallet.GooglePayAvailability.WAIT_MS] (CONTRACT §20.3): [offer] when the device can
+     * pay, else `null`, with the availability line.
+     */
+    suspend fun decide(offer: GooglePayTransaction): GooglePayTransaction?
+}
+
+/**
  * What [com.payriff.android.PayriffPaymentView] does (CONTRACT §16.14, §17.9, §20.3), apart from drawing: it loads the
  * order when the view appears and decides Google Pay for it, runs Pay and Google Pay, and reports every payment result,
  * and a fatal load error once, to [deliver]. Pure Kotlin with coroutines; the view passes the main-thread scope,
- * `Payriff.retrieveOrder`, the Google Pay decision and the launchers, the JVM unit tests a test scope and fakes. Main
- * thread only.
+ * `Payriff.retrieveOrder`, Google Pay and the launchers, the JVM unit tests a test scope and fakes. Main thread only.
  *
- * A loaded order is applied together with its Google Pay decision, in one change of [state] (CONTRACT §20.3): at once
- * when Google Pay cannot take it, else when the decision has the device's answer, at most a second after the order
- * arrived. A failed load is applied at once.
+ * Google Pay does not wait for the order (CONTRACT §20.3): its device check starts with the load, and a yes before the
+ * order shows the button, disabled. The order is applied as soon as it arrives; it enables the button when it can take
+ * Google Pay, and hides it when it cannot or did not load. A yes up to a second after the order still shows the button;
+ * a later answer is ignored.
  *
  * @param onStateChanged Called after every change of [state], before [deliver].
- * @param startGooglePay CONTRACT §17.3 and §20.3, called with the load's scope when a load starts: it may start the
- *   device check there, alongside the order read ([com.payriff.android.internal.wallet.GooglePayViewDecision]), and
- *   returns the decision for the order the load reads: the Google Pay values when it is offered, else `null`. What it
- *   started is cancelled once the order is applied or the load failed, so a later answer is ignored.
+ * @param startGooglePay CONTRACT §17.3 and §20.3: Google Pay for a load that starts now, created with the load's scope
+ *   so that its device check runs alongside the order read; `null` without Google Pay. What it starts in the scope is
+ *   cancelled when the load ends.
  * @param onPaymentStarted CONTRACT §18.5: once per attempt, when Pay or the Google Pay button starts a payment, before
  *   anything is sent or the Google Pay sheet opens.
- * @param onOrderLoaded CONTRACT §18.5: after every successful load of the order, payable by card or not, right after
- *   the order is applied.
+ * @param onOrderLoaded CONTRACT §18.5: after every successful load of the order, payable by card or not, when the order
+ *   is applied.
  * @param onLoadFailed CONTRACT §18.5: when the view gets no order: every failed load, and a device block once per
  *   order (the order is not loaded then). Called before a fatal error goes to [deliver].
  */
@@ -264,7 +323,7 @@ internal class PaymentViewController(
     private val onStateChanged: () -> Unit,
     private val deliver: (PayriffResult) -> Unit,
     private val deviceBlock: () -> PayriffError? = { null },
-    private val startGooglePay: (CoroutineScope) -> (suspend (PayriffClientOrder) -> GooglePayTransaction?) = { { null } },
+    private val startGooglePay: (CoroutineScope) -> PaymentViewGooglePay? = { null },
     private val onPaymentStarted: (PayriffPaymentMethod) -> Unit = {},
     private val onOrderLoaded: (PayriffClientOrder) -> Unit = {},
     private val onLoadFailed: (PayriffError) -> Unit = {},
@@ -284,19 +343,12 @@ internal class PaymentViewController(
     /** Bumped for every load and every cancel, so a late answer of an older load is dropped. */
     private var loadGeneration = 0
 
-    /**
-     * The order a load read, until it is applied with its Google Pay decision (CONTRACT §20.3). When the view leaves its
-     * window while the decision waits, the order is decided again the next time the view appears, without another read.
-     */
-    private var arrivedOrder: PayriffClientOrder? = null
-
     /** Sets the order to pay. Another order resets the view, and is loaded at once while the view is on screen. */
     fun setOrder(orderId: String, clientSecret: String) {
         if (orderId == this.orderId && clientSecret == this.clientSecret) return
         this.orderId = orderId
         this.clientSecret = clientSecret
         cancelLoad()
-        arrivedOrder = null
         state.newOrder()
         onStateChanged()
         if (onScreen) load()
@@ -305,8 +357,8 @@ internal class PaymentViewController(
     /**
      * The view is on screen. First the device-integrity check (CONTRACT §16.16, §17.11): a block shows the message, keeps
      * Pay disabled, hides Google Pay, skips the order load and reports the failure once. Otherwise it loads the order
-     * when it needs one ([PaymentViewState.needsOrder]), or decides Google Pay again for an order that arrived while the
-     * view was on screen before, but whose decision was interrupted.
+     * when it needs one ([PaymentViewState.needsOrder]), or asks the device again for a loaded order whose device check
+     * was interrupted ([PaymentViewState.needsGooglePayDecision]).
      */
     fun appear() {
         onScreen = true
@@ -324,11 +376,10 @@ internal class PaymentViewController(
         }
         state.deviceDidPass()
         if (loadJob?.isActive == true) return
-        val arrived = arrivedOrder
-        if (arrived != null) {
-            decide(arrived, ++loadGeneration)
-        } else if (state.needsOrder) {
+        if (state.needsOrder) {
             load()
+        } else {
+            state.loadedOrder?.takeIf { state.needsGooglePayDecision }?.let { decide(it, ++loadGeneration) }
         }
     }
 
@@ -414,8 +465,10 @@ internal class PaymentViewController(
         state.orderLoading()
         onStateChanged()
         launchLoad {
-            // CONTRACT §20.3: Google Pay's device check starts with the load, alongside the order read.
-            val decideGooglePay = startGooglePay(this)
+            // CONTRACT §20.3: Google Pay's device check starts with the load, alongside the order read. A yes before the
+            // order shows the button, disabled until the order is applied.
+            val googlePay = startGooglePay(this)
+            val early = googlePay?.let { check -> launch { check.awaitDevice(); googlePayReady(generation) } }
             val loaded = try {
                 loadOrder(id, secret)
             } catch (cancelled: CancellationException) {
@@ -427,23 +480,68 @@ internal class PaymentViewController(
                 if (generation == loadGeneration) loadFailed(PayriffError(PayriffErrorCode.UNKNOWN, LOAD_FAILED_MESSAGE))
                 return@launchLoad
             }
+            early?.cancel()
             if (generation != loadGeneration) return@launchLoad
-            arrivedOrder = loaded
-            decideAndApply(loaded, decideGooglePay, generation)
+            // The order is applied as soon as it arrives, never held for the device check.
+            val offer = googlePay?.let { offerOf(it, loaded) }
+            state.orderDidLoad(loaded, offer)
+            onStateChanged()
+            onOrderLoaded(loaded)
+            if (googlePay != null && offer != null && generation == loadGeneration) decideDevice(googlePay, offer, generation)
         }
     }
 
     /**
-     * Decides Google Pay again for [order], which arrived before the view left its window (CONTRACT §20.3): the device
-     * check starts now, then the order and the decision are applied together.
+     * Asks the device again for the applied [order], whose device check stopped when the view left its window (CONTRACT
+     * §20.3): a new check starts now, and its yes within a second shows the button.
      */
     private fun decide(order: PayriffClientOrder, generation: Int) {
-        launchLoad { decideAndApply(order, startGooglePay(this), generation) }
+        launchLoad {
+            val googlePay = startGooglePay(this)
+            val offer = googlePay?.let { offerOf(it, order) }
+            if (googlePay != null && offer != null) {
+                decideDevice(googlePay, offer, generation)
+            } else if (generation == loadGeneration) {
+                state.googlePayDidDecide(null)
+                onStateChanged()
+            }
+        }
+    }
+
+    /** CONTRACT §20.3: the device can pay before the order arrived: the Google Pay button shows, disabled. */
+    private fun googlePayReady(generation: Int) {
+        if (generation != loadGeneration) return
+        state.googlePayDeviceIsReady()
+        onStateChanged()
+    }
+
+    /** [PaymentViewGooglePay.offer] for [order]; an unexpected error means that Google Pay is not offered. */
+    private fun offerOf(googlePay: PaymentViewGooglePay, order: PayriffClientOrder): GooglePayTransaction? = try {
+        googlePay.offer(order)
+    } catch (unexpected: Exception) {
+        GooglePayAvailability.notOffered("the check failed (${unexpected.javaClass.simpleName})")
+    }
+
+    /**
+     * CONTRACT §20.3: the device's answer for the applied order, which can take Google Pay, at most a second after the
+     * order: a yes shows the button, enabled; a no, or no answer in time, keeps it hidden, and a later answer is ignored.
+     */
+    private suspend fun decideDevice(googlePay: PaymentViewGooglePay, offer: GooglePayTransaction, generation: Int) {
+        val decided = try {
+            googlePay.decide(offer)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (unexpected: Exception) {
+            GooglePayAvailability.notOffered("the check failed (${unexpected.javaClass.simpleName})")
+        }
+        if (generation != loadGeneration) return
+        state.googlePayDidDecide(decided)
+        onStateChanged()
     }
 
     /**
      * Runs [block] as the load job. The job may finish inside launch (an invalid order id throws before suspending);
-     * isActive covers that. What the Google Pay decision started in it, such as the device check, ends with the job.
+     * isActive covers that. What Google Pay started in it, such as the device check, ends with the job.
      */
     private fun launchLoad(block: suspend CoroutineScope.() -> Unit) {
         loadJob = scope.launch {
@@ -453,30 +551,6 @@ internal class PaymentViewController(
                 coroutineContext.cancelChildren()
             }
         }
-    }
-
-    /**
-     * CONTRACT §20.3: decides Google Pay for the [order] that arrived, then applies the order and the decision in one
-     * change of the state, and reports the order.
-     */
-    private suspend fun decideAndApply(
-        order: PayriffClientOrder,
-        decideGooglePay: suspend (PayriffClientOrder) -> GooglePayTransaction?,
-        generation: Int,
-    ) {
-        val offer = try {
-            decideGooglePay(order)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (unexpected: Exception) {
-            GooglePayAvailability.notOffered("the check failed (${unexpected.javaClass.simpleName})")
-        }
-        if (generation != loadGeneration) return
-        arrivedOrder = null
-        state.orderDidLoad(order)
-        state.googlePayDidDecide(offer)
-        onStateChanged()
-        onOrderLoaded(order)
     }
 
     private fun loadFailed(error: PayriffError) {
