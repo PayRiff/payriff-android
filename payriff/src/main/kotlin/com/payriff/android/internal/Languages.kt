@@ -9,7 +9,7 @@ internal object Languages {
 
     /**
      * Maps a locale tag such as `az-AZ`, `ru_KZ`, `ar-SA` or `en-US` to a [PayriffLanguage]. A language the SDK does not
-     * have gives [PayriffLanguage.EN] in [PayriffRegion.AZ] and [PayriffLanguage.AR] in [PayriffRegion.SA], as
+     * have gives [PayriffLanguage.EN] in [PayriffRegion.AZ] and [PayriffLanguage.AR] in [PayriffRegion.KSA], as
      * Payriff.js defaults Saudi Arabia to Arabic.
      */
     fun fromLocaleTag(tag: String?, region: PayriffRegion = PayriffRegion.AZ): PayriffLanguage {
@@ -19,7 +19,7 @@ internal object Languages {
             "en" -> PayriffLanguage.EN
             "ru" -> PayriffLanguage.RU
             "ar" -> PayriffLanguage.AR
-            else -> if (region == PayriffRegion.SA) PayriffLanguage.AR else PayriffLanguage.EN
+            else -> if (region == PayriffRegion.KSA) PayriffLanguage.AR else PayriffLanguage.EN
         }
     }
 

@@ -94,15 +94,16 @@ class PayriffApiTest {
         assertEquals(PUBLISHABLE_KEY, request.headers["X-Public-Key"])
         assertEquals(CLIENT_SECRET, request.headers["X-Client-Secret"])
         assertEquals(HostAppRule.PACKAGE_NAME, request.headers["X-Client-App-Id"])
+        assertEquals("k.1.2.0", request.headers["X-Payriff-Sdk"])
         assertFalse("never a secret key", request.headers.containsKey("Authorization"))
     }
 
-    /** CONTRACT §16.2: region sa sends every card call to api.gccpay.sa, in production and in the "sandbox". */
+    /** CONTRACT §16.2: region KSA sends every card call to api.gccpay.sa, in production and in the "sandbox". */
     @Test
     fun retrieveOrderUsesTheRegionHost() = runBlocking {
         for (environment in PayriffEnvironment.entries) {
             sent.clear()
-            Payriff.configure(PayriffConfig(publishableKey = PUBLISHABLE_KEY, environment = environment, region = PayriffRegion.SA))
+            Payriff.configure(PayriffConfig(publishableKey = PUBLISHABLE_KEY, environment = environment, region = PayriffRegion.KSA))
             Payriff.retrieveOrder("o1", CLIENT_SECRET)
             assertEquals("$environment", "https://api.gccpay.sa/api/v3/client/orders/o1", sent.single().url)
             assertEquals(PUBLISHABLE_KEY, sent.single().headers["X-Public-Key"])
@@ -110,7 +111,7 @@ class PayriffApiTest {
     }
 
     /**
-     * `card_api.json` → `hosts`: every configure call logs the case's warning once (region sa has no sandbox), and only
+     * `card_api.json` → `hosts`: every configure call logs the case's warning once (region KSA has no sandbox), and only
      * with logging on.
      */
     @Test
@@ -135,8 +136,33 @@ class PayriffApiTest {
             }
         }
         entries.clear()
-        Payriff.configure(PayriffConfig(publishableKey = PUBLISHABLE_KEY, environment = PayriffEnvironment.SANDBOX, region = PayriffRegion.SA))
+        Payriff.configure(PayriffConfig(publishableKey = PUBLISHABLE_KEY, environment = PayriffEnvironment.SANDBOX, region = PayriffRegion.KSA))
         assertTrue("no log entry without enableLogging", entries.isEmpty())
+    }
+
+    /** CONTRACT revision 16, §16.2: the Saudi region is `KSA`; 1.1's `SA` is a deprecated alias of the same value. */
+    @Test
+    fun theSaudiRegionIsKsaAndSaIsItsAlias() {
+        assertEquals(listOf(PayriffRegion.AZ, PayriffRegion.KSA), PayriffRegion.entries)
+        @Suppress("DEPRECATION")
+        val legacy = PayriffRegion.SA
+        assertTrue(legacy === PayriffRegion.KSA)
+        assertEquals("KSA", legacy.name)
+        assertEquals("https://api.gccpay.sa", PayriffConfig(region = legacy).apiBaseUrl)
+    }
+
+    /** The configuration's description and the `configure` log name the region `ksa` (CONTRACT §16.2). */
+    @Test
+    fun theConfigurationLogSaysRegionKsa() {
+        val entries = mutableListOf<PayriffLogEntry>()
+        PayriffLogger.listener = PayriffLogListener { entries += it }
+        val config = PayriffConfig(publishableKey = PUBLISHABLE_KEY, region = PayriffRegion.KSA, enableLogging = true)
+        assertTrue(config.toString(), "region=ksa, " in config.toString())
+        assertTrue("region=az, " in PayriffConfig().toString())
+        Payriff.configure(config)
+        val configured = entries.single { it.message.startsWith("Configured: ") }.message
+        assertTrue(configured, "region=ksa, " in configured)
+        assertFalse(configured, "region=sa" in configured || "region=KSA" in configured)
     }
 
     @Test
@@ -174,7 +200,7 @@ class PayriffApiTest {
         val built = PayriffConfig.Builder()
             .publishableKey(" $PUBLISHABLE_KEY ")
             .environment(PayriffEnvironment.SANDBOX)
-            .region(PayriffRegion.SA)
+            .region(PayriffRegion.KSA)
             .language(PayriffLanguage.RU)
             .enableLogging(true)
             .allowScreenCaptureInDebug(true)
@@ -184,7 +210,7 @@ class PayriffApiTest {
         val named = PayriffConfig(
             publishableKey = PUBLISHABLE_KEY,
             environment = PayriffEnvironment.SANDBOX,
-            region = PayriffRegion.SA,
+            region = PayriffRegion.KSA,
             language = PayriffLanguage.RU,
             enableLogging = true,
             allowScreenCaptureInDebug = true,
@@ -198,7 +224,7 @@ class PayriffApiTest {
         assertEquals(PayriffConfig().toString(), PayriffConfig.Builder().build().toString())
         // CONTRACT §11, §17.2: Google Pay shows as on or off.
         assertEquals(
-            "PayriffConfig(publishableKey=pr_pk_live_***(${PUBLISHABLE_KEY.length}), environment=SANDBOX, region=SA, " +
+            "PayriffConfig(publishableKey=pr_pk_live_***(${PUBLISHABLE_KEY.length}), environment=SANDBOX, region=ksa, " +
                 "language=RU, enableLogging=true, allowScreenCaptureInDebug=true, allowCompromisedDevices=true, googlePay=on)",
             named.toString(),
         )
@@ -318,7 +344,7 @@ class PayriffApiTest {
     /** The helper names shared by every Payriff SDK. */
     @Test
     fun helperNamesMatchTheContract() {
-        assertEquals("1.1.0", Payriff.version)
+        assertEquals("1.2.0", Payriff.version)
         assertEquals(Payriff.VERSION, Payriff.version)
 
         assertFalse(Payriff.isPaymentInProgress)
@@ -329,8 +355,8 @@ class PayriffApiTest {
 
         assertEquals("https://api.payriff.com", PayriffConfig().apiBaseUrl)
         assertEquals("https://sb-api.payriff.com", PayriffConfig(environment = PayriffEnvironment.SANDBOX).apiBaseUrl)
-        assertEquals("https://api.gccpay.sa", PayriffConfig(region = PayriffRegion.SA).apiBaseUrl)
-        assertEquals("https://api.gccpay.sa", PayriffConfig(environment = PayriffEnvironment.SANDBOX, region = PayriffRegion.SA).apiBaseUrl)
+        assertEquals("https://api.gccpay.sa", PayriffConfig(region = PayriffRegion.KSA).apiBaseUrl)
+        assertEquals("https://api.gccpay.sa", PayriffConfig(environment = PayriffEnvironment.SANDBOX, region = PayriffRegion.KSA).apiBaseUrl)
         assertEquals(PayriffPaymentStatus.APPROVED, PayriffPaymentStatus.fromRaw(" paid "))
 
         val payment = PayriffPayment("o", PayriffPaymentStatus.APPROVED)

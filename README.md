@@ -29,6 +29,7 @@ Documentation of the Payriff API: <https://docs.payriff.com>
   - [Payment view events](#payment-view-events)
 - [Google Pay](#google-pay)
 - [Device attestation](#device-attestation)
+  - [Set it up in Payriff's dashboard](#set-it-up-in-payriffs-dashboard)
 - [Build your own screen](#build-your-own-screen)
   - [The card form](#the-card-form)
   - [Customise the card form](#customise-the-card-form)
@@ -53,7 +54,7 @@ Documentation of the Payriff API: <https://docs.payriff.com>
 | Build | `compileSdk` 34 or newer, Android Gradle Plugin 8.0 or newer, Java 17 toolchain |
 | Kotlin | 1.9 or newer (the library is compiled for Kotlin API 2.0 and needs `kotlin-stdlib` 2.0.21) |
 | Dependencies | `androidx.activity` 1.9.3+, `androidx.core` 1.13.1+, `androidx.fragment` 1.3.6+, `kotlinx-coroutines-android` 1.9.0+, `com.google.android.gms:play-services-wallet` 19.5.0+ (Google Pay), `com.google.android.play:integrity` 1.6.0+ (device attestation); resolved to your versions if newer |
-| Payriff | A publishable key (`pr_pk_live_…`) for your application, and your package name allowed for it |
+| Payriff | A publishable key (`pr_pk_live_…`) for your application, with your package name in its Allowed app IDs in Payriff's dashboard |
 
 ## Installation
 
@@ -73,7 +74,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("com.payriff:payriff-android:1.1.0")
+    implementation("com.payriff:payriff-android:1.2.0")
 }
 ```
 
@@ -83,7 +84,7 @@ The library manifest is merged into your app automatically. It adds the `INTERNE
 
 ## How it works
 
-1. **Your server creates the order** with its secret key: `POST https://api.payriff.com/api/v3/orders` (in region `SA`, `https://api.gccpay.sa/api/v3/orders`) with the header `Authorization: <secret key>`. It returns the order's `orderId` and `clientSecret` (`pr_cs_…`) to the app. The SDK never creates orders and never sees the secret key.
+1. **Your server creates the order** with its secret key: `POST https://api.payriff.com/api/v3/orders` (in region `KSA`, `https://api.gccpay.sa/api/v3/orders`) with the header `Authorization: <secret key>`. It returns the order's `orderId` and `clientSecret` (`pr_cs_…`) to the app. The SDK never creates orders and never sees the secret key.
 2. **The app configures the SDK** once with its publishable key.
 3. **The app shows `PayriffPaymentView`** with the `orderId` and the `clientSecret`. The view loads the order and shows its amount on the Pay button.
 4. **The customer enters the card and taps Pay.** The SDK checks that the order is payable by card, encrypts the card, sends it, runs the bank's 3-D Secure step in its sheet and polls the status. The view passes the result to your listener.
@@ -190,8 +191,8 @@ paymentView.setOrder(orderId, clientSecret);
 |---|---|---|---|
 | `publishableKey` | `String?` | `null` | Your publishable key (`pr_pk_live_…`), trimmed. Safe to ship in the app. Missing or not a publishable key: every card call fails with `INVALID_CONFIG`. |
 | `environment` | `PayriffEnvironment` | `PRODUCTION` | `PRODUCTION` or `SANDBOX`. With `region` it picks the API host; see [Regions](#regions). |
-| `region` | `PayriffRegion` | `AZ` | `AZ` (`api.payriff.com`) or `SA` (Saudi Arabia, GCC Pay, `api.gccpay.sa`). **`SA` has no sandbox**; see [Regions](#regions). |
-| `language` | `PayriffLanguage?` | `null` | Language of the form and the 3-D Secure sheet: `AZ`, `EN`, `RU` or `AR`. `null` uses the device language: `az*` gives `AZ`, `en*` `EN`, `ru*` `RU`, `ar*` `AR`, and any other language `EN` (`AR` with `region = SA`). |
+| `region` | `PayriffRegion` | `AZ` | `AZ` (`api.payriff.com`) or `KSA` (Saudi Arabia, GCC Pay, `api.gccpay.sa`). **`KSA` has no sandbox**; see [Regions](#regions). |
+| `language` | `PayriffLanguage?` | `null` | Language of the form and the 3-D Secure sheet: `AZ`, `EN`, `RU` or `AR`. `null` uses the device language: `az*` gives `AZ`, `en*` `EN`, `ru*` `RU`, `ar*` `AR`, and any other language `EN` (`AR` with `region = KSA`). |
 | `strings` | `PayriffStrings?` | `null` | Your own texts for every screen of the SDK; see [Your own texts and right-to-left](#your-own-texts-and-right-to-left). Not part of `toString()`. |
 | `enableLogging` | `Boolean` | `false` | See [Logging](#logging) |
 | `allowScreenCaptureInDebug` | `Boolean` | `false` | Debug builds only: lets screenshots and screen recordings capture the form and the 3-D Secure sheet, for QA. Release builds ignore it; see [Platform notes](#platform-notes). |
@@ -204,27 +205,27 @@ Every call needs `Payriff.configure` first; before it, card calls fail with `NOT
 
 ### Regions
 
-`region` and `environment` pick the host of every card call. `PayriffConfig.apiBaseUrl` returns it:
+`region` and `environment` pick the host of every card call. `PayriffConfig.apiBaseUrl` returns it. The regions are `AZ` (Azerbaijan) and `KSA` (Saudi Arabia, GCC Pay), the names Payriff.js uses. `PayriffRegion.SA` still works as a deprecated alias of `KSA` until 2.0.
 
 | `region` | `environment` | API base URL | |
 |---|---|---|---|
 | `AZ` (default) | `PRODUCTION` | `https://api.payriff.com` | |
 | `AZ` | `SANDBOX` | `https://sb-api.payriff.com` | Provisional until Payriff confirms the sandbox host |
-| `SA` | `PRODUCTION` | `https://api.gccpay.sa` | Saudi Arabia (GCC Pay) |
-| `SA` | `SANDBOX` | `https://api.gccpay.sa` | **No Saudi sandbox: production** |
+| `KSA` | `PRODUCTION` | `https://api.gccpay.sa` | Saudi Arabia (GCC Pay) |
+| `KSA` | `SANDBOX` | `https://api.gccpay.sa` | **No Saudi sandbox: production** |
 
 ```kotlin
 Payriff.configure(
     PayriffConfig(
         publishableKey = "pr_pk_live_…",
-        region = PayriffRegion.SA,
+        region = PayriffRegion.KSA,
     ),
 )
 ```
 
-> **Warning: region `SA` has no sandbox.** With `region = PayriffRegion.SA`, `environment = PayriffEnvironment.SANDBOX` still sends card payments to production (`https://api.gccpay.sa`), so they **charge real cards**. `configure` logs a warning for that combination (when logging is on): `Region sa has no sandbox: card payments go to production (https://api.gccpay.sa) and charge real cards.`
+> **Warning: region `KSA` has no sandbox.** With `region = PayriffRegion.KSA`, `environment = PayriffEnvironment.SANDBOX` still sends card payments to production (`https://api.gccpay.sa`), so they **charge real cards**. `configure` logs a warning for that combination (when logging is on): `Region ksa has no sandbox: card payments go to production (https://api.gccpay.sa) and charge real cards.`
 
-Everything else is the same in both regions: the endpoints and headers, the publishable-key rule, the card encryption key, 3-D Secure and the results. Create the order through the same region's API (`https://api.gccpay.sa/api/v3/orders` for `SA`): the SDK looks for it on that region's host.
+Everything else is the same in both regions: the endpoints and headers, the publishable-key rule, the card encryption key, 3-D Secure and the results. Create the order through the same region's API (`https://api.gccpay.sa/api/v3/orders` for `KSA`): the SDK looks for it on that region's host.
 
 ## The payment view
 
@@ -446,13 +447,27 @@ It loads the order when it appears, shows nothing (zero size, `onAvailabilityCha
 
 ## Device attestation
 
-When Payriff turns it on for your app, every payment proves to Payriff's server that it comes from your genuine app on a genuine Android device. The proof is a token signed by Google ([Play Integrity](https://developer.android.com/google/play/integrity), Standard API), which the device cannot forge. The root and hooking checks of [Platform notes](#platform-notes) stay as they are; the token adds Google's verdict.
+When device attestation is on for your Payriff application, every payment proves to Payriff's server that it comes from your genuine app on a genuine Android device. The proof is a token signed by Google ([Play Integrity](https://developer.android.com/google/play/integrity), Standard API), which the device cannot forge. The root and hooking checks of [Platform notes](#platform-notes) stay as they are; the token adds Google's verdict.
 
-- **Nothing to code.** There is no API and no option. Payriff's order says when to attest, and the SDK reads it itself. Until Payriff turns attestation on for your app, nothing changes: the requests are exactly as in 1.0.0.
+- **Nothing to code.** There is no API and no option. Payriff's order says when to attest, and the SDK reads it itself. You set attestation up yourself in [Payriff's dashboard](#set-it-up-in-payriffs-dashboard). While its mode is `OFF`, nothing changes: `/pay` carries no attestation header.
 - **What it does.** Every `/pay`, card and Google Pay, carries a fresh token bound to the order. Each attempt gets its own, including the retries, because Google decodes a token only once. The token provider is prepared in the background when the order is read, so Pay waits less.
-- **What you give Payriff:** your package name and the SHA-256 of your Play app signing key certificate (Play Console → App integrity → App signing key certificate).
-- **Devices without Google Play**, for example Huawei: the SDK sends the reason instead of a token, and Payriff decides for each merchant whether to accept them.
-- **Payments are never blocked on the device.** When no token comes within 10 s, or Play Integrity fails, the payment goes on with the reason, and Payriff's server decides. If Payriff refuses the device, the payment fails with `DEVICE_COMPROMISED` (not retryable, not fatal). `PayriffPaymentView` then shows "Card payments aren't available on this device for security reasons" and keeps Pay disabled for that order, and `PayriffGooglePayButton` hides.
+- **Devices without Google Play**, for example Huawei: the SDK sends the reason, `PLAY_SERVICES_UNAVAILABLE`, instead of a token. In `ENFORCE`, Payriff accepts them only with **Allow devices without Google Play**.
+- **Payments are never blocked on the device.** When no token comes within 10 s, or Play Integrity fails, the payment goes on with the reason, and Payriff's server decides. If Payriff refuses the device, which only `ENFORCE` does, the payment fails with `DEVICE_COMPROMISED` (not retryable, not fatal). `PayriffPaymentView` then shows "Card payments aren't available on this device for security reasons" and keeps Pay disabled for that order, and `PayriffGooglePayButton` hides.
+
+### Set it up in Payriff's dashboard
+
+1. **Publishable key → Allowed app IDs:** add your app's package name (its `applicationId`, exactly). Without it Payriff can't recognise your app, and `ENFORCE` can't be turned on. When the list is not empty, an app that is not on it can't use the key: HTTP 401, `UNAUTHORIZED`.
+2. **Your application → Device attestation:**
+   - **Mode:** `OFF`, `MONITOR` or `ENFORCE`. `MONITOR` never blocks a payment; it only records the results. The page shows the statistics of the last 7 days: the passes and the reasons of the failures.
+   - **Android certificate SHA-256**, optional. Without one, only builds installed from Google Play pass, the internal and closed testing tracks included. With one, Payriff compares it with the certificate digest that Google reports. Find it in Play Console → App integrity → App signing key certificate → SHA-256; with Play App Signing that is Google's signing key, not your upload key. Enter it as `AA:BB:…` hex or as base64url (43 characters); up to 5 certificates.
+   - **Allow installs outside Google Play**, only together with a certificate: debug builds, Firebase App Distribution and directly installed builds signed with that certificate pass too.
+   - **Allow devices without Google Play**, for example Huawei: payments that carry `PLAY_SERVICES_UNAVAILABLE` pass.
+3. **Turn it on in this order:**
+   1. `MONITOR` for 1–2 weeks, and watch the statistics.
+   2. Make sure all your active users run an SDK version with attestation, 1.1.0 or later: `ENFORCE` blocks the payments of older versions (code `14032`). Force an update if needed.
+   3. Then `ENFORCE`. It can't be turned on without a pass in the last 7 days. Changing the certificate or **Allow installs outside Google Play** sets the mode back to `MONITOR` and restarts the 7 days.
+
+> **`ENFORCE` also blocks web payments** of the same Payriff application (Payriff.js in a browser). Don't turn on `ENFORCE` for an application that a website also uses.
 
 ## Build your own screen
 
@@ -601,7 +616,7 @@ The result the SDK returns is for your app's UI only. It is worked out on the cu
 | `INVALID_REQUEST` | Payriff rejected the request format (HTTP 400, code `15400`): an integration bug | no | no |
 | `PAYMENT_FAILED` | Payriff did not accept the payment; carries Payriff's message | yes: the customer may try again | no |
 | `SESSION_EXPIRED` | HTTP 404: the order does not exist, or its client secret is wrong or expired | no | yes |
-| `UNAUTHORIZED` | HTTP 401: the publishable key is wrong or revoked, or your package name is not allowed for it | no | yes |
+| `UNAUTHORIZED` | HTTP 401: the publishable key is wrong or revoked, or your package name is not in its Allowed app IDs | no | yes |
 | `RATE_LIMITED` | HTTP 429, after 3 retries (1 s, 2 s, 4 s) | no | yes |
 | `UNEXPECTED_RESPONSE` | Payriff answered with a next step the SDK cannot run, and the status was not final | no | no |
 | `WALLET_FAILED` | Google Pay reported an error (the message names its status code), returned no payment token or could not be shown. Nothing was charged; the order may still be paid by card. | no | no |
@@ -658,7 +673,7 @@ Privacy rules:
 - **Bank apps.** Links to other apps on a bank page (`intent:` URLs, bank schemes) are opened with hardened intents: browsable only, no explicit component or selector, and no URI permission grants. Links with `file:` or `content:` data, and links longer than 64 KB, are refused; an `intent:` fallback loads only over https. A malformed link or a refused launch is logged and ignored; it never crashes your app.
 - **One payment at a time.** A confirm or a Google Pay tap while another card or Google Pay payment runs returns `Failed(PAYMENT_IN_PROGRESS)`.
 - **Screen protection.** The form's window (while it is attached), the 3-D Secure sheet and its close confirmation use `FLAG_SECURE`: screenshots, screen recordings, screen sharing and the recents thumbnail show nothing of them. On Android 14 and newer the bank page is also marked as sensitive for accessibility, so only accessibility tools such as TalkBack can read it. For QA screenshots, a debuggable build can turn both off with `PayriffConfig(allowScreenCaptureInDebug = true)`; release builds always protect them. Session-replay and screenshot tools that run inside your own app are not stopped by `FLAG_SECURE`: exclude the card form from them.
-- **App identity.** Every Client API request carries your package name as `X-Client-App-Id`, and never `Origin` or `Authorization`. Payriff allows your publishable key only for the package names you registered.
+- **App identity.** Every Client API request carries your package name as `X-Client-App-Id`, and never `Origin` or `Authorization`. When your publishable key has Allowed app IDs, Payriff accepts it only from those package names (see [Device attestation](#device-attestation)). Every Client API request also carries `X-Payriff-Sdk: k.<version>`, for example `k.1.2.0`: the SDK's platform and version, nothing else.
 - **Start-up provider.** The SDK's manifest adds a small content provider (`com.payriff.android.internal.PayriffInitProvider`). When your process starts, it records your package name and whether the app is debuggable, so `Payriff.retrieveOrder` works without a `Context`. It is not exported, stores nothing and does no I/O. If you remove it from your merged manifest (`tools:node="remove"`), the SDK learns this at the first card payment instead and, until then, treats the app as a release build.
 - **Security.** The 3-D Secure activity is not exported, never injects JavaScript, does not change the user agent, never proceeds on TLS errors, blocks plain-http pages, and keeps third-party cookies on only for its own WebViews (3-D Secure needs them).
 - **Certificate pinning.** Every Client API call (order, pay, the 3-D Secure step, status) to `api.payriff.com`, `sb-api.payriff.com` and `api.gccpay.sa` is pinned: the SDK keeps Android's normal TLS validation and also requires a pinned CA key in the validated chain (Sectigo for `*.payriff.com`, Google Trust Services' GTS Root R1 and R4 for `*.gccpay.sa`, plus backup roots of other major CAs). A proxy's or a mis-issued certificate is refused with a non-retryable `NETWORK_ERROR` ("Payriff's server certificate could not be verified."), and nothing is sent. The pins are CA keys, not the leaf, so the yearly certificate renewal keeps working, and there is no switch to turn pinning off. The 3-D Secure WebViews load the banks' own pages and are **not** pinned.
@@ -672,7 +687,7 @@ These are documented platform limits, not bugs.
 | Limitation | Consequence or mitigation |
 |---|---|
 | The sandbox host of region `AZ` (`https://sb-api.payriff.com`) is provisional. | It is one constant in the SDK; it changes if Payriff confirms another host. |
-| Region `SA` has no sandbox. | `SANDBOX` with `region = SA` goes to production (`https://api.gccpay.sa`) and charges real cards; `configure` logs a warning. |
+| Region `KSA` has no sandbox. | `SANDBOX` with `region = KSA` goes to production (`https://api.gccpay.sa`) and charges real cards; `configure` logs a warning. |
 | The renderer-crash callback (`onRenderProcessGone`) exists only on Android 8.0 (API 26) and newer. | On API 24 and 25 a WebView renderer crash during 3-D Secure ends the app process. The process-death restore then applies: one status check. |
 
 ## Example app
@@ -683,13 +698,13 @@ The `sample` module (application id `com.payriff.example.android`) has one scree
 - **Pay in page**, **Pay in bottom sheet** and **Pay in popup** show the SDK's `PayriffPaymentView` for that order: on a screen of its own under a back button (`PaymentActivity`), in a `BottomSheetDialogFragment` sized to its content (`PaymentSheetFragment`) or in a `DialogFragment` (`PaymentPopupFragment`). 3-D Secure opens in the SDK's sheet. Each closes with the view's first result; while a payment runs, back and the other ways to close it do nothing.
 - The outcome opens in a result dialog: a large icon and title ("Payment successful", "Payment declined", "Payment pending", "Payment cancelled" or "Payment failed"), the amount, the order id, the status and the result JSON. Any result but a failure clears the fields: an order can be paid once.
 
-The example holds no secret key and creates no orders: your server creates the order with its secret key (`POST /api/v3/orders`) and returns `orderId` and `clientSecret`. Payriff accepts the publishable key only from the package names you registered for it, so ask Payriff to allow `com.payriff.example.android`. The publishable key, the environment and the region come from `local.properties` in the repository root, which is git-ignored (start from `local.properties.example`), and are compiled into the debug build only; without a key the screen says how to add one:
+The example holds no secret key and creates no orders: your server creates the order with its secret key (`POST /api/v3/orders`) and returns `orderId` and `clientSecret`. If your publishable key has Allowed app IDs in Payriff's dashboard, add `com.payriff.example.android` to them. The publishable key, the environment and the region come from `local.properties` in the repository root, which is git-ignored (start from `local.properties.example`), and are compiled into the debug build only; without a key the screen says how to add one:
 
 ```properties
 payriff.publishableKey=
 # SANDBOX or PRODUCTION
 payriff.environment=SANDBOX
-# AZ or SA. SA has no sandbox: with SA, SANDBOX payments go to production and charge real cards.
+# AZ or KSA (the 1.1 value SA still means KSA). KSA has no sandbox: with KSA, SANDBOX payments go to production and charge real cards.
 payriff.region=AZ
 # true: Google Pay in the payment view (PayriffConfig.googlePay)
 payriff.googlePay=false
@@ -713,7 +728,7 @@ SDK logging is on, so the SDK's lines appear in Logcat (tag `Payriff`). The exam
 |---|---|
 | `Failed(NOT_CONFIGURED)` | Call `Payriff.configure` in `Application.onCreate`. |
 | `Failed(INVALID_CONFIG)` | Set `publishableKey` to your publishable key (`pr_pk_live_…`), never the secret key. |
-| `Failed(UNAUTHORIZED)` | The publishable key does not belong to the selected region and environment, was revoked, or your package name is not allowed for it. |
+| `Failed(UNAUTHORIZED)` | The publishable key does not belong to the selected region and environment, was revoked, or your package name is missing from its Allowed app IDs in Payriff's dashboard. |
 | `Failed(SESSION_EXPIRED)` | The order does not exist in this region and environment, or its `clientSecret` is wrong or expired. Create a new order. |
 | `Failed(ORDER_NOT_PAYABLE)` | The order was already paid, cancelled or expired, or card payments are not enabled for it. |
 | `Failed(VALIDATION_FAILED)` | The form shows what to fix under each field; `error.fields` lists the same. |

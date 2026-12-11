@@ -19,13 +19,13 @@ import java.math.BigDecimal
 class ArabicTest {
 
     @Test
-    fun theDeviceLanguageFallsBackToArabicInRegionSa() {
-        assertEquals(PayriffLanguage.AR, Languages.effective(null, null, "tr-TR", PayriffRegion.SA))
+    fun theDeviceLanguageFallsBackToArabicInRegionKsa() {
+        assertEquals(PayriffLanguage.AR, Languages.effective(null, null, "tr-TR", PayriffRegion.KSA))
         assertEquals(PayriffLanguage.EN, Languages.effective(null, null, "tr-TR", PayriffRegion.AZ))
         assertEquals(PayriffLanguage.AR, Languages.effective(null, null, "ar-EG", PayriffRegion.AZ))
         // The form's and the configuration's language still win.
-        assertEquals(PayriffLanguage.EN, Languages.effective(PayriffLanguage.EN, PayriffLanguage.RU, "ar-SA", PayriffRegion.SA))
-        assertEquals(PayriffLanguage.RU, Languages.effective(null, PayriffLanguage.RU, "ar-SA", PayriffRegion.SA))
+        assertEquals(PayriffLanguage.EN, Languages.effective(PayriffLanguage.EN, PayriffLanguage.RU, "ar-SA", PayriffRegion.KSA))
+        assertEquals(PayriffLanguage.RU, Languages.effective(null, PayriffLanguage.RU, "ar-SA", PayriffRegion.KSA))
     }
 
     @Test

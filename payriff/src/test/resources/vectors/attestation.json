@@ -434,6 +434,7 @@
       "X-Public-Key",
       "X-Client-Secret",
       "X-Client-App-Id",
+      "X-Payriff-Sdk",
       "Accept: application/json",
       "Content-Type: application/json"
     ],
@@ -445,13 +446,29 @@
       "keyId": "<keyId as DCAppAttestService returned it>",
       "attestation": "<standard base64 of the attestation object>"
     },
-    "success": "HTTP 2xx and code 00000: store keyId in the Keychain for this API host",
+    "success": "HTTP 2xx and code 00000: store keyId in the Keychain for this API host and publishable key",
     "keychain": {
       "class": "kSecClassGenericPassword",
       "service": "com.payriff.sdk.app-attest",
-      "account": "<API host, e.g. api.payriff.com>",
+      "account": "<API host>/<lowercase hex SHA-256 of the UTF-8 publishable key as sent in X-Public-Key>",
       "accessible": "kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly",
-      "synchronizable": false
+      "synchronizable": false,
+      "accountExamples": [
+        {
+          "host": "api.payriff.com",
+          "publicKey": "pr_pk_live_TEST",
+          "account": "api.payriff.com/5983ada8884f36888a27970103c33c25cc38335fab2ee71cec27ce35d49c6826"
+        },
+        {
+          "host": "sb-api.payriff.com",
+          "publicKey": "pr_pk_live_OTHER",
+          "account": "sb-api.payriff.com/36dcbe4f2681fcf17a9eae4c83df457b0ae5c4e1f4fff19d5916a1ca161a9d05"
+        }
+      ],
+      "legacyAccount": {
+        "account": "<API host>",
+        "rule": "The 1.1 item: deleted, never read or reused, before the first lookup of a key for that host in a process (deleting it before every lookup is also correct)."
+      }
     }
   }
 }

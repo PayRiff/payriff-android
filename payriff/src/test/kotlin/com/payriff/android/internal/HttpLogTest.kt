@@ -65,6 +65,7 @@ class HttpLogTest {
                 "x-secret-key" to "WRAPPED+/=",
                 "X-Public-Key" to "pr_pk_live_TestPublishableKey00000000000000000000",
                 "X-Client-App-Id" to "com.payriff.example.flutter",
+                "X-Payriff-Sdk" to "k.1.2.0",
                 "Content-Type" to "application/json",
             ),
         )
@@ -74,12 +75,18 @@ class HttpLogTest {
                 "Content-Type" to "application/json",
                 "X-Client-App-Id" to "com.payriff.example.flutter",
                 "X-Client-Secret" to "***(15)",
+                // CONTRACT §16.3: not secret, shown as is.
+                "X-Payriff-Sdk" to "k.1.2.0",
                 "X-Public-Key" to "pr_pk_live_***(49)",
                 "x-secret-key" to "***(10)",
             ),
             shown,
         )
-        assertEquals("sorted by name, ignoring case", listOf("Authorization", "Content-Type", "X-Client-App-Id", "X-Client-Secret", "X-Public-Key", "x-secret-key"), shown.keys.toList())
+        assertEquals(
+            "sorted by name, ignoring case",
+            listOf("Authorization", "Content-Type", "X-Client-App-Id", "X-Client-Secret", "X-Payriff-Sdk", "X-Public-Key", "x-secret-key"),
+            shown.keys.toList(),
+        )
         assertEquals(
             "a key without the publishable prefix shows nothing of itself",
             mapOf("authorization" to "***(3)", "x-public-key" to "***(32)"),
@@ -350,6 +357,7 @@ class HttpLogTest {
                 "Accept": "application/json",
                 "X-Client-App-Id": "${HostAppRule.PACKAGE_NAME}",
                 "X-Client-Secret": "***(${CLIENT_SECRET.length})",
+                "X-Payriff-Sdk": "k.${Payriff.VERSION}",
                 "X-Public-Key": "pr_pk_live_***(${PUBLISHABLE_KEY.length})"
               },
               "body": null
@@ -448,6 +456,7 @@ class HttpLogTest {
                 "X-Client-App-Id": "$APP_ID",
                 "X-Client-Secret": "***(${CLIENT_SECRET.length})",
                 "X-Idempotency-Key": "5b1f2c3d-0000-4000-8000-000000000001",
+                "X-Payriff-Sdk": "k.${Payriff.VERSION}",
                 "X-Public-Key": "pr_pk_live_***(${PUBLISHABLE_KEY.length})",
                 "x-secret-key": "***(14)"
               },

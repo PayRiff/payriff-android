@@ -13,10 +13,10 @@ class ExampleSettingsTest {
 
     @Test
     fun theConfigurationHasThePublishableKeyTheEnvironmentAndTheRegion() {
-        val config = ExampleSettings.config(" pr_pk_live_TEST ", "production", "sa")
+        val config = ExampleSettings.config(" pr_pk_live_TEST ", "production", "ksa")
         assertEquals("pr_pk_live_TEST", config.publishableKey)
         assertEquals(PayriffEnvironment.PRODUCTION, config.environment)
-        assertEquals(PayriffRegion.SA, config.region)
+        assertEquals(PayriffRegion.KSA, config.region)
         assertEquals("https://api.gccpay.sa", config.apiBaseUrl)
         assertTrue("the SDK log goes to Logcat", config.enableLogging)
         assertNull("the device language", config.language)
@@ -38,12 +38,21 @@ class ExampleSettingsTest {
     @Test
     fun anUnknownRegionIsAz() {
         assertEquals(PayriffRegion.AZ, ExampleSettings.config("", "SANDBOX", "AZ").region)
-        assertEquals(PayriffRegion.SA, ExampleSettings.config("", "SANDBOX", " Sa ").region)
+        assertEquals(PayriffRegion.KSA, ExampleSettings.config("", "SANDBOX", " Ksa ").region)
+        assertEquals(PayriffRegion.KSA, ExampleSettings.config("", "SANDBOX", "KSA").region)
         assertEquals(PayriffRegion.AZ, ExampleSettings.config("", "SANDBOX", "ae").region)
         assertEquals(PayriffRegion.AZ, ExampleSettings.config("", "SANDBOX", "").region)
         assertEquals("https://sb-api.payriff.com", ExampleSettings.config("", "SANDBOX", "").apiBaseUrl)
-        // Region SA has no sandbox: its "sandbox" is production.
-        assertEquals("https://api.gccpay.sa", ExampleSettings.config("", "SANDBOX", "SA").apiBaseUrl)
+        // Region KSA has no sandbox: its "sandbox" is production.
+        assertEquals("https://api.gccpay.sa", ExampleSettings.config("", "SANDBOX", "KSA").apiBaseUrl)
+    }
+
+    @Test
+    fun theLegacyRegionSaIsKsa() {
+        // local.properties written for 1.1 say SA: it still means KSA.
+        assertEquals(PayriffRegion.KSA, ExampleSettings.config("", "SANDBOX", "SA").region)
+        assertEquals(PayriffRegion.KSA, ExampleSettings.config("", "SANDBOX", " sa ").region)
+        assertEquals("https://api.gccpay.sa", ExampleSettings.config("", "SANDBOX", "sa").apiBaseUrl)
     }
 
     @Test

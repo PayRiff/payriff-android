@@ -31,8 +31,9 @@ object ExampleSettings {
 
     /**
      * [publishableKey] (blank: none) in [environment], `SANDBOX` or `PRODUCTION` in any case (anything else is
-     * `SANDBOX`), and [region], `AZ` or `SA` in any case (anything else is `AZ`), with logging on. Region `SA` has no
-     * sandbox: with it, `SANDBOX` payments go to production and charge real cards, and the SDK logs a warning. The SDK's
+     * `SANDBOX`), and [region], `AZ` or `KSA` in any case (1.1's `SA` also gives `KSA`; anything else is `AZ`), with
+     * logging on. Region `KSA` has no sandbox: with it, `SANDBOX` payments go to production and charge real cards, and
+     * the SDK logs a warning. The SDK's
      * security defaults stay: to pay from a rooted or hooked test device, add `allowCompromisedDevices = true` here for
      * that run of the debug build. Release builds ignore it, with a warning.
      *
@@ -52,7 +53,7 @@ object ExampleSettings {
         publishableKey = publishableKey,
         environment = PayriffEnvironment.entries.firstOrNull { it.name.equals(environment.trim(), ignoreCase = true) }
             ?: PayriffEnvironment.SANDBOX,
-        region = PayriffRegion.entries.firstOrNull { it.name.equals(region.trim(), ignoreCase = true) } ?: PayriffRegion.AZ,
+        region = region(region),
         enableLogging = true,
         googlePay = if (googlePay) {
             PayriffGooglePayConfig(merchantId = googlePayMerchantId, gatewayMerchantId = googlePayGatewayMerchantId)
@@ -60,6 +61,16 @@ object ExampleSettings {
             null
         },
     )
+
+    /** `payriff.region`: `AZ` or `KSA` in any case, and the legacy `SA` as `KSA`; anything else is `AZ`. */
+    private fun region(value: String): PayriffRegion {
+        val name = value.trim()
+        if (name.equals(LEGACY_SAUDI_REGION, ignoreCase = true)) return PayriffRegion.KSA
+        return PayriffRegion.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: PayriffRegion.AZ
+    }
+
+    /** The Saudi region's name before 1.2, still accepted in local.properties. */
+    private const val LEGACY_SAUDI_REGION = "SA"
 
     /**
      * Deletes the settings files of earlier versions of the example, which had a Settings screen, so none of them stays

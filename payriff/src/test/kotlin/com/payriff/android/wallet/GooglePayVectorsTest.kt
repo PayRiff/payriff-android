@@ -293,6 +293,9 @@ class GooglePayVectorsTest {
         for ((header, value) in case.getJSONObject("headers").toStringMap()) assertEquals(header, value, request.headers[header])
         val required = case.getJSONArray("requiredHeaders")
         for (i in 0 until required.length()) assertNotNull(required.getString(i), request.headers[required.getString(i)])
+        // Revision 17: the wallet /pay carries the SDK header too.
+        assertTrue("requiredHeaders lists X-Payriff-Sdk", (0 until required.length()).any { required.getString(it) == "X-Payriff-Sdk" })
+        assertEquals("k." + Payriff.VERSION, request.headers["X-Payriff-Sdk"])
         assertEquals("idem-1", request.headers["X-Idempotency-Key"])
         val sent = request.headers.keys.map { it.lowercase(Locale.ROOT) }
         val absent = case.getJSONArray("absentHeaders")

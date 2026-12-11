@@ -516,9 +516,9 @@ class GooglePayFlowTest {
     }
 
     @Test
-    fun theSaRegionPaysWithItsCountry() {
+    fun theKsaRegionPaysWithItsIsoCountrySa() {
         // The country goes into the Google Pay request; the rest of the flow is the same in both regions.
-        assertEquals("SA", GooglePayRequests.countryCode(PayriffRegion.SA))
+        assertEquals("SA", GooglePayRequests.countryCode(PayriffRegion.KSA))
         assertEquals("AZ", GooglePayRequests.countryCode(PayriffRegion.AZ))
     }
 }

@@ -246,7 +246,7 @@
       ]
     },
     {
-      "name": "region sa: the callback is on api.gccpay.sa",
+      "name": "region ksa: the callback is on api.gccpay.sa",
       "apiBase": "https://api.gccpay.sa",
       "steps": [
         {
@@ -267,7 +267,7 @@
       ]
     },
     {
-      "name": "region sa: a callback on api.payriff.com is not this region's callback",
+      "name": "region ksa: a callback on api.payriff.com is not this region's callback",
       "apiBase": "https://api.gccpay.sa",
       "steps": [
         {

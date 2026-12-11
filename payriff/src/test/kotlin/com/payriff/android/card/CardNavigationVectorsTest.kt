@@ -101,7 +101,7 @@ class CardNavigationVectorsTest {
         assertEquals(false, sandbox.isCallback("https://sb-api.payriff.com:8443/api/v3/gateway/atb/callback"))
         assertEquals(false, sandbox.isCallback("https://user@evil.example/api/v3/gateway/atb/callback"))
         assertEquals(true, sandbox.isCallback("https://evil.example@sb-api.payriff.com/api/v3/gateway/atb/callback"))
-        val gccpay = ThreeDsNavigator(PayriffConfig(region = PayriffRegion.SA).apiBaseUrl)
+        val gccpay = ThreeDsNavigator(PayriffConfig(region = PayriffRegion.KSA).apiBaseUrl)
         assertEquals(true, gccpay.isCallback("https://API.GCCPAY.SA/api/v3/gateway/atb/callback"))
         assertEquals(false, gccpay.isCallback("https://api.payriff.com/api/v3/gateway/atb/callback"))
         assertEquals(false, gccpay.isCallback("https://api.gccpay.sa.evil.example/api/v3/gateway/atb/callback"))

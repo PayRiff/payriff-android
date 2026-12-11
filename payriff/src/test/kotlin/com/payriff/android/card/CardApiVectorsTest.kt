@@ -1,5 +1,6 @@
 package com.payriff.android.card
 
+import com.payriff.android.Payriff
 import com.payriff.android.PayriffConfig
 import com.payriff.android.PayriffEnvironment
 import com.payriff.android.PayriffError
@@ -14,6 +15,7 @@ import com.payriff.android.internal.card.CardResults
 import com.payriff.android.internal.card.CardSetup
 import com.payriff.android.internal.card.ClientApiHosts
 import com.payriff.android.internal.card.EncryptedCard
+import com.payriff.android.internal.card.SdkHeader
 import com.payriff.android.testing.FakeHttpServer
 import com.payriff.android.testing.Vectors
 import com.payriff.android.testing.Vectors.objects
@@ -130,6 +132,15 @@ class CardApiVectorsTest {
     fun requests() = runTest {
         val cases = vectors.getJSONArray("requests").objects()
         assertEquals(5, cases.size)
+        val sdkHeader = vectors.getJSONObject("sdkHeader").getString("name")
+        assertEquals(
+            "revision 17: every entry with headers requires $sdkHeader",
+            cases.filter { it.has("headers") }.map { it.getString("name") },
+            cases.filter { case ->
+                val required = case.optJSONArray("requiredHeaders")
+                required != null && (0 until required.length()).any { required.getString(it) == sdkHeader }
+            }.map { it.getString("name") },
+        )
         val transport = transport()
         transport.on("GET", "/api/v3/client/orders/o1", http(200, ok(orderPayload())))
         transport.on("POST", "/api/v3/client/orders/o1/pay", http(200, ok("""{"nextAction":"CHECK_STATUS"}""")))
@@ -154,6 +165,8 @@ class CardApiVectorsTest {
             }
             val required = case.optJSONArray("requiredHeaders")
             if (required != null) for (i in 0 until required.length()) assertNotNull("$name ${required.getString(i)}", request.headers[required.getString(i)])
+            // On every request, also the entries that list no headers.
+            assertEquals("$name $sdkHeader", "k." + Payriff.VERSION, request.headers[sdkHeader])
             case.optJSONObject("body")?.let { shape ->
                 val body = JSONObject(checkNotNull(request.bodyText))
                 assertEquals(shape.getString("method"), body.getString("method"))
@@ -167,12 +180,47 @@ class CardApiVectorsTest {
         assertEquals("""{"method":"CARD","encryptedMessage":"QUJD"}""", pay.bodyText)
     }
 
+    /**
+     * `sdkHeader` (CONTRACT §16.3, revision 17): `X-Payriff-Sdk: k.<version>`, with the version of `Payriff.VERSION`, on
+     * every Client API call: the order, the card and the wallet `/pay`, the 3-D Secure step and the status.
+     */
+    @Test
+    fun sdkHeader() = runTest {
+        val vector = vectors.getJSONObject("sdkHeader")
+        val name = vector.getString("name")
+        val platform = vector.getJSONObject("platforms").getString("android")
+        assertEquals("<platform>.<version>", vector.getString("format"))
+        assertEquals(name, SdkHeader.NAME)
+        assertEquals("k", platform)
+        assertEquals("$platform.${Payriff.VERSION}", SdkHeader.VALUE)
+        val example = vector.getJSONObject("examples").getString("android")
+        assertTrue(example, Regex("k\\.\\d+\\.\\d+\\.\\d+").matches(example))
+        assertTrue("a plain version, safe in a header: ${Payriff.VERSION}", Regex("\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.]+)?").matches(Payriff.VERSION))
+
+        val transport = transport()
+        transport.on("GET", "/api/v3/client/orders/o1", http(200, ok(orderPayload())))
+        transport.on("POST", "/api/v3/client/orders/o1/pay", http(200, ok("""{"nextAction":"CHECK_STATUS"}""")))
+        transport.on("GET", "/api/v3/client/orders/o1/three-ds", http(200, ok("""{"nextAction":"WAIT"}""")))
+        transport.on("GET", "/api/v3/client/orders/o1/status", http(200, ok(statusPayload("PENDING"))))
+        val api = client(transport)
+        api.order("o1")
+        api.pay("o1", EncryptedCard("QUJD".toByteArray(), "WRAPPED"), "idem-1")
+        api.payWithWallet("o1", "GOOGLE_PAY", "WALLET-TOKEN", "idem-2")
+        api.threeDs("o1")
+        api.status("o1")
+        assertEquals(5, transport.requests.size)
+        for (request in transport.requests) {
+            assertEquals("${request.method} ${request.path}", "k." + Payriff.VERSION, request.headers[name])
+        }
+    }
+
     @Test
     fun theAppIdHeaderIsOmittedWhenUnknown() = runTest {
         val transport = transport()
         transport.on("GET", "/api/v3/client/orders/o1", http(200, ok(orderPayload())))
         CardApiClient(credentials(appId = null), transport).order("o1")
         assertFalse(transport.requests.single().headers.containsKey("X-Client-App-Id"))
+        assertEquals("the SDK header is still sent", "k." + Payriff.VERSION, transport.requests.single().headers["X-Payriff-Sdk"])
         assertNull(CardKeys.appId(null))
         assertNull(CardKeys.appId("not a package"))
         assertEquals("com.payriff.example.android", CardKeys.appId("com.payriff.example.android"))
@@ -191,6 +239,7 @@ class CardApiVectorsTest {
             assertEquals(PUBLISHABLE_KEY, headers["x-public-key"])
             assertEquals(CLIENT_SECRET, headers["x-client-secret"])
             assertEquals(APP_ID, headers["x-client-app-id"])
+            assertEquals("k." + Payriff.VERSION, headers["x-payriff-sdk"])
             assertEquals("application/json", headers["accept"])
             for (absent in listOf("origin", "x-parent-origin", "authorization")) assertFalse(absent, absent in headers)
         }

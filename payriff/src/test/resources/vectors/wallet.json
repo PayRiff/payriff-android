@@ -446,12 +446,12 @@
       "expect": "TEST"
     },
     {
-      "region": "sa",
+      "region": "ksa",
       "environment": "production",
       "expect": "PRODUCTION"
     },
     {
-      "region": "sa",
+      "region": "ksa",
       "environment": "sandbox",
       "expect": "PRODUCTION"
     }
@@ -565,8 +565,8 @@
       }
     },
     {
-      "name": "sa: the config's merchantId and merchantName",
-      "region": "sa",
+      "name": "ksa: the config's merchantId and merchantName",
+      "region": "ksa",
       "config": {
         "merchantId": "BCR2DN4TABCDEF",
         "merchantName": "Shop KSA",
@@ -926,8 +926,8 @@
       }
     },
     {
-      "name": "sa: the config's merchant name",
-      "region": "sa",
+      "name": "ksa: the config's merchant name",
+      "region": "ksa",
       "config": {
         "merchantIdentifier": " merchant.sa.shop ",
         "merchantName": "Shop KSA"
@@ -1024,6 +1024,7 @@
         "Accept": "application/json"
       },
       "requiredHeaders": [
+        "X-Payriff-Sdk",
         "X-Idempotency-Key"
       ],
       "absentHeaders": [
@@ -1050,6 +1051,7 @@
         "Accept": "application/json"
       },
       "requiredHeaders": [
+        "X-Payriff-Sdk",
         "X-Idempotency-Key"
       ],
       "absentHeaders": [
@@ -1186,12 +1188,12 @@
       "visa",
       "masterCard"
     ],
-    "sa": [
+    "ksa": [
       "mada",
       "visa",
       "masterCard"
     ],
-    "description": "Revision 9 (§19.4): region sa adds mada (PKPaymentNetwork.mada, which needs countryCode SA). Google Pay keeps VISA and MASTERCARD."
+    "description": "Revision 9 (§19.4): region ksa adds mada (PKPaymentNetwork.mada, which needs countryCode SA). Google Pay keeps VISA and MASTERCARD."
   },
   "platformGuard": {
     "description": "Revision 10: a wallet is offered only on its own platform, whatever is configured. Apple Pay on iOS, Google Pay on Android.",

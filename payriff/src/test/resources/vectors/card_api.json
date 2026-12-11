@@ -245,6 +245,9 @@
         "X-Client-App-Id": "com.payriff.example.ios",
         "Accept": "application/json"
       },
+      "requiredHeaders": [
+        "X-Payriff-Sdk"
+      ],
       "absentHeaders": [
         "Origin",
         "X-Parent-Origin",
@@ -263,6 +266,7 @@
         "Accept": "application/json"
       },
       "requiredHeaders": [
+        "X-Payriff-Sdk",
         "x-secret-key",
         "X-Idempotency-Key"
       ],
@@ -284,7 +288,10 @@
         "X-Public-Key": "pr_pk_live_TEST",
         "X-Client-Secret": "pr_cs_TEST",
         "X-Client-App-Id": "com.payriff.example.ios"
-      }
+      },
+      "requiredHeaders": [
+        "X-Payriff-Sdk"
+      ]
     },
     {
       "name": "GET status",
@@ -294,7 +301,10 @@
         "X-Public-Key": "pr_pk_live_TEST",
         "X-Client-Secret": "pr_cs_TEST",
         "X-Client-App-Id": "com.payriff.example.ios"
-      }
+      },
+      "requiredHeaders": [
+        "X-Payriff-Sdk"
+      ]
     },
     {
       "name": "order id is percent-encoded as one path segment",
@@ -365,18 +375,33 @@
         "warning": null
       },
       {
-        "region": "sa",
+        "region": "ksa",
         "environment": "production",
         "apiBaseUrl": "https://api.gccpay.sa",
         "warning": null
       },
       {
-        "region": "sa",
+        "region": "ksa",
         "environment": "sandbox",
         "apiBaseUrl": "https://api.gccpay.sa",
-        "warning": "Region sa has no sandbox: card payments go to production (https://api.gccpay.sa) and charge real cards."
+        "warning": "Region ksa has no sandbox: card payments go to production (https://api.gccpay.sa) and charge real cards."
       }
     ]
   },
-  "description": "Client API wire rules for the native card flow (backend mobile spec §3-§9, CONTRACT.md §16.3/§16.9). Errors map exactly like the web SDK: 401 -> UNAUTHORIZED (fatal), 404 -> SESSION_EXPIRED (fatal), 429 -> RATE_LIMITED (retried 3 times with 1 s, 2 s, 4 s backoff and the same idempotency key, then fatal), 400 with code 15400 -> INVALID_REQUEST, other 400 -> ORDER_NOT_PAYABLE, anything else that is not HTTP 2xx with code 00000 -> PAYMENT_FAILED. Network failures -> NETWORK_ERROR (a /pay is retried once with the same idempotency key). Status final set: APPROVED, PREAUTH_APPROVED, DECLINED, CANCELED, EXPIRED, PREAUTH_EXPIRED, REFUNDED, PARTIAL_REFUND, REVERSE; result groups as CONTRACT §8.2. Amounts compare numerically."
+  "description": "Client API wire rules for the native card flow (backend mobile spec §3-§9, CONTRACT.md §16.3/§16.9). Errors map exactly like the web SDK: 401 -> UNAUTHORIZED (fatal), 404 -> SESSION_EXPIRED (fatal), 429 -> RATE_LIMITED (retried 3 times with 1 s, 2 s, 4 s backoff and the same idempotency key, then fatal), 400 with code 15400 -> INVALID_REQUEST, other 400 -> ORDER_NOT_PAYABLE, anything else that is not HTTP 2xx with code 00000 -> PAYMENT_FAILED. Network failures -> NETWORK_ERROR (a /pay is retried once with the same idempotency key). Status final set: APPROVED, PREAUTH_APPROVED, DECLINED, CANCELED, EXPIRED, PREAUTH_EXPIRED, REFUNDED, PARTIAL_REFUND, REVERSE; result groups as CONTRACT §8.2. Amounts compare numerically.",
+  "sdkHeader": {
+    "description": "CONTRACT §16.3, revision 17. Every Client API request, the wallet /pay and the App Attest key registration send this header, with the platform letter and the package version (Payriff.version, Kotlin Payriff.VERSION). Nothing else gets it. Not secret: debug HTTP lines show it as is.",
+    "name": "X-Payriff-Sdk",
+    "format": "<platform>.<version>",
+    "platforms": {
+      "ios": "s",
+      "android": "k",
+      "flutter": "f"
+    },
+    "examples": {
+      "ios": "s.1.2.0",
+      "android": "k.1.2.0",
+      "flutter": "f.1.2.0"
+    }
+  }
 }

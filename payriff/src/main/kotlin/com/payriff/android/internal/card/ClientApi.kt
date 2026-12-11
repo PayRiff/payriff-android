@@ -17,6 +17,7 @@ import com.payriff.android.internal.HttpResponse
 import com.payriff.android.internal.HttpLog
 import com.payriff.android.internal.HttpTransport
 import com.payriff.android.internal.PayriffLog
+import com.payriff.android.internal.SDK_VERSION
 import com.payriff.android.internal.Urls
 import com.payriff.android.internal.attestation.AttestationPayErrors
 import com.payriff.android.internal.attestation.AttestationRequest
@@ -42,20 +43,20 @@ internal object ClientApiHosts {
     const val AZ_SANDBOX = "https://sb-api.payriff.com"
 
     /** Saudi Arabia (GCC Pay). There is no Saudi sandbox (owner decision 2026-10-27): the sandbox goes here too. */
-    const val SA_PRODUCTION = "https://api.gccpay.sa"
+    const val KSA_PRODUCTION = "https://api.gccpay.sa"
 
     fun of(region: PayriffRegion, environment: PayriffEnvironment): String = when (region) {
         PayriffRegion.AZ -> when (environment) {
             PayriffEnvironment.PRODUCTION -> AZ_PRODUCTION
             PayriffEnvironment.SANDBOX -> AZ_SANDBOX
         }
-        PayriffRegion.SA -> SA_PRODUCTION
+        PayriffRegion.KSA -> KSA_PRODUCTION
     }
 
     /** The one warning [com.payriff.android.Payriff.configure] logs for [region] and [environment], or `null`. */
     fun warning(region: PayriffRegion, environment: PayriffEnvironment): String? =
-        if (region == PayriffRegion.SA && environment == PayriffEnvironment.SANDBOX) {
-            "Region sa has no sandbox: card payments go to production ($SA_PRODUCTION) and charge real cards."
+        if (region == PayriffRegion.KSA && environment == PayriffEnvironment.SANDBOX) {
+            "Region ksa has no sandbox: card payments go to production ($KSA_PRODUCTION) and charge real cards."
         } else {
             null
         }
@@ -86,6 +87,19 @@ internal object CardKeys {
 
     /** Visible ASCII only, so the value can never break or smuggle an HTTP header. */
     private fun isHeaderSafe(value: String): Boolean = value.all { it.code in 0x21..0x7E }
+}
+
+/**
+ * `X-Payriff-Sdk` (CONTRACT §16.3, revision 17; `card_api.json` → `sdkHeader`): the platform letter `k`, for the
+ * Android SDK, and the SDK version, for example `k.1.2.0`, so Payriff sees which SDK versions its merchants use. Every
+ * Client API request carries it ([CardApiClient]), the wallet `/pay` included, and nothing else does: not the 3-D Secure
+ * pages, and not Google's own Google Pay and Play Integrity calls. It is not secret, so the debug HTTP lines show it as
+ * is.
+ */
+internal object SdkHeader {
+    const val NAME = "X-Payriff-Sdk"
+    const val PLATFORM = "k"
+    const val VALUE = "$PLATFORM.$SDK_VERSION"
 }
 
 /** Builds the Client API setup from the configuration. Every failure is a [PayriffError]; none contains a secret. */
@@ -149,12 +163,12 @@ internal interface CardApi {
 /**
  * The Client API over [HttpTransport] (CONTRACT §16.3). Every call throws [PayriffError] and is cancellable.
  *
- * - Headers on every request: `X-Public-Key`, `X-Client-Secret`, `X-Client-App-Id` (omitted when unknown) and
- *   `Accept`. `/pay` adds `Content-Type`, `x-secret-key` (cards only, never for a wallet token) and
- *   `X-Idempotency-Key`. Never `Origin`, `X-Parent-Origin` or `Authorization`.
+ * - Headers on every request: `X-Public-Key`, `X-Client-Secret`, `X-Client-App-Id` (omitted when unknown),
+ *   `X-Payriff-Sdk` ([SdkHeader]) and `Accept`. `/pay` adds `Content-Type`, `x-secret-key` (cards only, never for a
+ *   wallet token) and `X-Idempotency-Key`. Never `Origin`, `X-Parent-Origin` or `Authorization`.
  * - Device attestation (CONTRACT §21): when the latest `GET order` of the order asked for it ([DeviceAttestation]),
  *   every `/pay` attempt, card or wallet, retries included, also carries `X-Integrity-Platform` with a fresh
- *   `X-Integrity-Token` or an `X-Integrity-Error`. Without it, `/pay` is exactly as before.
+ *   `X-Integrity-Token` or an `X-Integrity-Error`. Without it, `/pay` has no attestation header.
  * - Timeouts: GET 15 s (`/three-ds` 60 s), POST 30 s.
  * - HTTP 429 is retried 3 times after 1 s, 2 s and 4 s; a `/pay` without any response is retried once after 1 s, and a
  *   `/three-ds` without any response or with an HTTP 5xx once after 1 s (CONTRACT §19.1).
@@ -246,6 +260,7 @@ internal class CardApiClient(
         headers["X-Public-Key"] = credentials.publishableKey
         headers["X-Client-Secret"] = credentials.clientSecret
         credentials.appId?.let { headers["X-Client-App-Id"] = it }
+        headers[SdkHeader.NAME] = SdkHeader.VALUE
         headers["Accept"] = JSON
         if (pay != null) {
             headers["Content-Type"] = JSON

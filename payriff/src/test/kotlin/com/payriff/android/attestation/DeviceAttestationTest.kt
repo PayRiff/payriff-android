@@ -308,6 +308,7 @@ class DeviceAttestationTest {
         }
     }
 
+    /** No attestation header without the field, as in revision 13. `X-Payriff-Sdk` (revision 17) is on every request. */
     @Test
     fun withoutTheFieldPayIsAsInRevision13() = runTest {
         val s = Setup(this)
@@ -322,6 +323,7 @@ class DeviceAttestationTest {
                 "X-Public-Key" to PUBLISHABLE_KEY,
                 "X-Client-Secret" to CLIENT_SECRET,
                 "X-Client-App-Id" to com.payriff.android.card.APP_ID,
+                "X-Payriff-Sdk" to "k.${Payriff.VERSION}",
                 "Accept" to "application/json",
                 "Content-Type" to "application/json",
                 "x-secret-key" to "WRAPPED+KEY/==",
@@ -329,7 +331,11 @@ class DeviceAttestationTest {
             ),
             cardPay.headers,
         )
-        assertEquals(listOf("X-Public-Key", "X-Client-Secret", "X-Client-App-Id", "Accept", "Content-Type", "X-Idempotency-Key"), walletPay.headers.keys.toList())
+        assertEquals(
+            listOf("X-Public-Key", "X-Client-Secret", "X-Client-App-Id", "X-Payriff-Sdk", "Accept", "Content-Type", "X-Idempotency-Key"),
+            walletPay.headers.keys.toList(),
+        )
+        assertEquals("k.${Payriff.VERSION}", walletPay.headers["X-Payriff-Sdk"])
         assertEquals("""{"method":"CARD","encryptedMessage":"Q0lQSEVSVEVYVA=="}""", cardPay.bodyText)
         assertEquals("""{"method":"GOOGLE_PAY","encryptedMessage":"WALLET-TOKEN"}""", walletPay.bodyText)
         assertEquals("no delay", 0L, walletPay.time)

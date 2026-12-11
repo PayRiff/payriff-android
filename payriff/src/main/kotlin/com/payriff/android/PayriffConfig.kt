@@ -1,6 +1,7 @@
 package com.payriff.android
 
 import com.payriff.android.internal.card.ClientApiHosts
+import java.util.Locale
 
 /**
  * SDK configuration, passed to [Payriff.configure].
@@ -23,8 +24,8 @@ import com.payriff.android.internal.card.ClientApiHosts
  * @param publishableKey Your publishable key. See [PayriffConfig.publishableKey].
  * @property environment [PayriffEnvironment.PRODUCTION] (default) or [PayriffEnvironment.SANDBOX]. With [region] it
  *   selects the API host of every card call, [apiBaseUrl].
- * @property region [PayriffRegion.AZ] (default, `api.payriff.com`) or [PayriffRegion.SA] (Saudi Arabia, GCC Pay,
- *   `api.gccpay.sa`). With [environment] it selects the API host of every card call, [apiBaseUrl]. [PayriffRegion.SA]
+ * @property region [PayriffRegion.AZ] (default, `api.payriff.com`) or [PayriffRegion.KSA] (Saudi Arabia, GCC Pay,
+ *   `api.gccpay.sa`). With [environment] it selects the API host of every card call, [apiBaseUrl]. [PayriffRegion.KSA]
  *   has no sandbox: with [PayriffEnvironment.SANDBOX] its card payments go to production and charge real cards.
  * @property language Language of the card form and the 3-D Secure sheet. `null` uses the device language.
  * @property enableLogging Send SDK logs to Logcat and [PayriffLogger.listener]. Defaults to `false`.
@@ -73,8 +74,8 @@ public class PayriffConfig(
      * |---|---|---|
      * | [PayriffRegion.AZ] | [PayriffEnvironment.PRODUCTION] | `https://api.payriff.com` |
      * | [PayriffRegion.AZ] | [PayriffEnvironment.SANDBOX] | `https://sb-api.payriff.com` (provisional) |
-     * | [PayriffRegion.SA] | [PayriffEnvironment.PRODUCTION] | `https://api.gccpay.sa` |
-     * | [PayriffRegion.SA] | [PayriffEnvironment.SANDBOX] | `https://api.gccpay.sa`: there is no Saudi sandbox |
+     * | [PayriffRegion.KSA] | [PayriffEnvironment.PRODUCTION] | `https://api.gccpay.sa` |
+     * | [PayriffRegion.KSA] | [PayriffEnvironment.SANDBOX] | `https://api.gccpay.sa`: there is no Saudi sandbox |
      */
     public val apiBaseUrl: String
         get() = ClientApiHosts.of(region, environment)
@@ -93,11 +94,13 @@ public class PayriffConfig(
 
     /**
      * Describes the configuration with the publishable key redacted as `pr_pk_live_***(<length>)`, so it is safe to log.
-     * Google Pay shows as `googlePay=on` or `googlePay=off` (CONTRACT §17.2).
+     * The region shows in lower case, `region=az` or `region=ksa` (CONTRACT §16.2). Google Pay shows as `googlePay=on` or
+     * `googlePay=off` (CONTRACT §17.2).
      */
     override fun toString(): String =
         "PayriffConfig(publishableKey=${publishableKey?.let(::redactPublishableKey)}, environment=$environment, " +
-            "region=$region, language=$language, enableLogging=$enableLogging, allowScreenCaptureInDebug=$allowScreenCaptureInDebug, " +
+            "region=${region.name.lowercase(Locale.ROOT)}, language=$language, enableLogging=$enableLogging, " +
+            "allowScreenCaptureInDebug=$allowScreenCaptureInDebug, " +
             "allowCompromisedDevices=$allowCompromisedDevices, googlePay=${if (googlePay != null) "on" else "off"})"
 
     /** Java-friendly builder for [PayriffConfig]. Every setter mirrors the constructor parameter of the same name. */

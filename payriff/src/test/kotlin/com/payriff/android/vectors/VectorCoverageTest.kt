@@ -64,6 +64,8 @@ class VectorCoverageTest {
                 "keys" to "CardApiVectorsTest.keys",
                 "clientSecrets" to "CardApiVectorsTest.clientSecrets",
                 "hosts" to "CardApiVectorsTest.hosts / PayriffApiTest.configureLogsTheWarningOfEachHostCase",
+                // Revision 17: X-Payriff-Sdk.
+                "sdkHeader" to "CardApiVectorsTest.sdkHeader / requests",
             ),
             "card_crypto.json" to mapOf(
                 "description" to "-",

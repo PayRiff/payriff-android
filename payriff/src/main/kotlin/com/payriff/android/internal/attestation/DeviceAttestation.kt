@@ -25,8 +25,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * - [orderRead] keeps what the latest `GET order` of each order says ([AttestationRequest], §21.2 "Which read"). When it
  *   asks for attestation, the token provider is prepared in the background (the warm-up), which never blocks and never
  *   reports an error.
- * - [requestFor] tells `/pay` whether the order asks for attestation. Without the field, `/pay` is exactly as in
- *   revision 13, with no new header.
+ * - [requestFor] tells `/pay` whether the order asks for attestation. Without the field, `/pay` has no attestation
+ *   header, as in revision 13.
  * - [headers] gives one `/pay` attempt its headers (§21.4): a fresh token, or the reason there is none, within
  *   [timeLimitMillis] for the whole step (the provider, prepared or joined, plus the request).
  * - One provider per process and project number. Prepares never run at the same time, and a warm-up that is still

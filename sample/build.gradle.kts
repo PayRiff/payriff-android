@@ -9,7 +9,7 @@ plugins {
 // The example's settings come from the git-ignored local.properties in the repository root:
 //   payriff.publishableKey=pr_pk_live_...  (the card flow's publishable key)
 //   payriff.environment=SANDBOX            (SANDBOX or PRODUCTION)
-//   payriff.region=AZ                      (AZ or SA; SA has no sandbox: SANDBOX payments go to production)
+//   payriff.region=AZ                      (AZ or KSA, legacy SA = KSA; KSA has no sandbox: SANDBOX goes to production)
 //   payriff.googlePay=false                (true: Google Pay in the payment view, PayriffConfig.googlePay)
 //   payriff.googlePayMerchantId=           (optional: the Google merchant ID from the Google Pay & Wallet Console)
 //   payriff.googlePayGatewayMerchantId=    (optional: Payriff's gateway merchant ID, for orders without a googlePay object)

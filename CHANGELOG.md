@@ -1,3 +1,30 @@
+## [1.2.0] - 2026-12-11
+
+The Saudi region takes Payriff.js's name, `KSA` (CONTRACT revision 16, §16.2), and every Client API request names the
+SDK and its version in `X-Payriff-Sdk` (revision 17, §16.3).
+
+### Added
+
+- Every Client API request carries `X-Payriff-Sdk: k.<version>`, for example `k.1.2.0`: the order read, `/pay` for
+  cards and Google Pay, the 3-D Secure step and the status. It carries the SDK's platform and version, nothing else, so
+  Payriff can see which SDK versions its merchants use before they turn on `ENFORCE`. No other request gets it: not the
+  3-D Secure pages, and not Google's own Google Pay and Play Integrity calls. The debug HTTP lines show it as is.
+
+### Changed
+
+- The Saudi region (Saudi Arabia, GCC Pay, `https://api.gccpay.sa`) is now `PayriffRegion.KSA`, matching Payriff.js's
+  `KSA`. `PayriffRegion.entries` is `[AZ, KSA]`.
+- `PayriffRegion.SA` keeps working from Kotlin and Java as a deprecated alias of `KSA` (a companion `@JvmField`, the
+  same value) until 2.0, and code compiled against 1.1 still links. It is not an enum entry: an exhaustive `when` or a
+  Java `switch` over the region, and `PayriffRegion.valueOf("SA")`, need `KSA`.
+- Logs and the no-sandbox warning say `ksa`: `PayriffConfig.toString()` shows `region=ksa` (and `region=az`), and the
+  warning reads `Region ksa has no sandbox: card payments go to production (https://api.gccpay.sa) and charge real
+  cards.`
+- README, "Device attestation": you set attestation up yourself in Payriff's dashboard, no longer through Payriff. The
+  section describes the publishable key's Allowed app IDs, the mode (`OFF`, `MONITOR`, `ENFORCE`), the optional Android
+  certificate SHA-256, installs outside Google Play, devices without Google Play, and the order to turn it on in:
+  `MONITOR` first, `ENFORCE` once every active user runs 1.1.0 or later.
+
 ## [1.1.0] - 2026-12-01
 
 Device attestation with Google Play Integrity (CONTRACT revision 14, §21). Nothing changes until Payriff's backend asks

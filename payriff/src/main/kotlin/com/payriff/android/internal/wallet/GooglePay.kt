@@ -37,7 +37,7 @@ internal enum class GooglePayEnvironment(val walletConstant: Int) {
     ;
 
     companion object {
-        /** `TEST` with the sandbox host, `PRODUCTION` with any other: region `sa` has no sandbox, so it is production. */
+        /** `TEST` with the sandbox host, `PRODUCTION` with any other: region `KSA` has no sandbox, so it is production. */
         fun of(apiBaseUrl: String): GooglePayEnvironment = if (apiBaseUrl == ClientApiHosts.AZ_SANDBOX) TEST else PRODUCTION
     }
 }
@@ -85,10 +85,10 @@ internal object GooglePayRequests {
     private const val API_VERSION = 2
     private const val API_VERSION_MINOR = 0
 
-    /** The country of [region]: `AZ` or `SA`. */
+    /** The ISO country code of [region]: `AZ` for [PayriffRegion.AZ], `SA` for [PayriffRegion.KSA]. */
     fun countryCode(region: PayriffRegion): String = when (region) {
         PayriffRegion.AZ -> "AZ"
-        PayriffRegion.SA -> "SA"
+        PayriffRegion.KSA -> "SA"
     }
 
     /** The order's currency, trimmed and upper-cased; `null` when blank. */

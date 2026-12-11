@@ -5,7 +5,7 @@ package com.payriff.android
  *
  * The effective language is `PayriffCardForm.language ?: config.language ?: device language`. The device language
  * maps `az*` to [AZ], `en*` to [EN], `ru*` to [RU] and `ar*` to [AR]; any other language gives [EN] in
- * [PayriffRegion.AZ] and [AR] in [PayriffRegion.SA] (CONTRACT §19.3). For other languages, pass your own texts with
+ * [PayriffRegion.AZ] and [AR] in [PayriffRegion.KSA] (CONTRACT §19.3). For other languages, pass your own texts with
  * [PayriffStrings].
  */
 public enum class PayriffLanguage {

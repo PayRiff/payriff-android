@@ -67,7 +67,7 @@ class UrlsTest {
         assertEquals("https://sb-api.payriff.com/api/v3/client/orders/o1/status", Urls.redact("https://sb-api.payriff.com/api/v3/client/orders/o1/status"))
         assertEquals("https://api.payriff.com", Urls.redact("https://api.payriff.com"))
         assertEquals("https://api.payriff.com/", Urls.redact("https://api.payriff.com/?x=1"))
-        // Region sa's host (CONTRACT §16.2) keeps its path like api.payriff.com.
+        // Region KSA's host (CONTRACT §16.2) keeps its path like api.payriff.com.
         assertEquals(
             "https://api.gccpay.sa/api/v3/client/orders/7c9e…0ae7/pay",
             Urls.redact("https://user:pw@api.gccpay.sa/api/v3/client/orders/7c9e6679-7425-40de-944b-e07fc1f90ae7/pay?x=1#y"),

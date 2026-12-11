@@ -82,7 +82,7 @@ public object Payriff {
      *
      * Never throws. A [PayriffConfig.publishableKey] that is not a publishable key (`pr_pk_live_…`), for example a
      * secret key pasted by mistake, is logged as a warning (`Invalid configuration: …`), and every card call then fails
-     * with [PayriffErrorCode.INVALID_CONFIG]. [PayriffRegion.SA] with [PayriffEnvironment.SANDBOX] is logged as a
+     * with [PayriffErrorCode.INVALID_CONFIG]. [PayriffRegion.KSA] with [PayriffEnvironment.SANDBOX] is logged as a
      * warning too: there is no Saudi sandbox, so its card payments go to production and charge real cards.
      */
     @JvmStatic
